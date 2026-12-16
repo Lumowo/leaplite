@@ -723,6 +723,32 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                     color = if (repo.s.carToken != null) D.accent else D.warn
                 )
             }
+            // 账号 token 约 6 小时，到点会自动续；续不上横幅会报，这里手动也能催一次
+            VRow("登录有效期", R.drawable.ic_v_clock) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val left = vm.tokenLeftText()
+                    Text(
+                        left,
+                        style = T.capM.copy(fontSize = 12.5.sp),
+                        color = when {
+                            left == "已过期" -> D.danger
+                            left.startsWith("约剩") && left.contains("分") && !left.contains("小时") -> D.warn
+                            else -> D.ink2
+                        }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "续期",
+                        style = T.capM.copy(fontSize = 12.sp),
+                        color = D.accent,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(D.accentSoft)
+                            .pressable { vm.renewNow() }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
             Spacer(Modifier.height(12.dp))
             Btn("退出登录", primary = false) { onLogout() }
         }

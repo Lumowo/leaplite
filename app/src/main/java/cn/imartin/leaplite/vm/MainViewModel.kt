@@ -193,6 +193,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         say("操作记录已清空")
     }
 
+    // ---------- 账号 token ----------
+
+    /**
+     * token 到点就主动续一次。续不上必须让人当场看见——
+     * 以前续期失败是哑的，界面照样显示上一次的车况，看着一切正常其实全是旧的。
+     */
+    private fun renew(force: Boolean, quiet: Boolean) {
+        if (!_st.value.loggedIn) {
+            if (force) fail("还没有登录，去登录页扫码登录")
+            return
+        }
+        if (!force && !repo.tokenDue()) return
+        viewModelScope.launch {
+            val why = repo.renewToken()
+            if (why == null) {
+                op("auth", "账号续期", 1, "有效期顺延 6 小时")
+                if (!quiet) say("登录已顺延，车控可以继续用")
+            } else {
+                fail("登录已过期：$why。车控和车况都可能读不到，去「更多 › 设置」点「续期」或重新登录")
+                op("auth", "账号续期", 0, why)
+            }
+        }
+    }
+
+    fun renewIfDue() = renew(force = false, quiet = true)
+
+    /** 设置页手动续期：不管到没到点都换一次，点了必须有回应 */
+    fun renewNow() = renew(force = true, quiet = false)
+
+    /** 设置页显示剩余有效期，-1 表示没登录 */
+    fun tokenLeftText(): String {
+        if (!repo.loggedIn()) return "未登录"
+        val at = repo.s.tokenAt
+        if (at <= 0L) return "待首次续期"
+        val left = at + 6 * 60 * 60_000L - System.currentTimeMillis()
+        if (left <= 0L) return "已过期"
+        val h = left / 3_600_000L
+        val m = left % 3_600_000L / 60_000L
+        return if (h > 0) "约剩 ${h} 小时 ${m} 分" else "约剩 ${m} 分钟"
+    }
+
     fun boot() {
         _st.update {
             it.copy(
@@ -217,6 +258,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (repo.loggedIn()) {
             refresh()
             loadVehicles()
+            renewIfDue()
+            // 前台挂着的时候每 10 分钟看一眼：到点续，免得用到第 6 小时才发现被踢
+            viewModelScope.launch {
+                while (true) {
+                    delay(10 * 60_000L)
+                    renewIfDue()
+                }
+            }
         }
     }
 

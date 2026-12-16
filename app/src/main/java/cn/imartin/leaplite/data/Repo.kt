@@ -57,6 +57,33 @@ class Repo private constructor(ctx: Context) {
         if (s.carToken.isNullOrEmpty()) throw IllegalStateException("车端登录失败：${msg(r)}")
     }
 
+    /** 账号 token 约 6 小时，5 小时就该换：等它过期再续，车控会先一步失效。 */
+    fun tokenDue(): Boolean {
+        if (!loggedIn()) return false
+        return System.currentTimeMillis() - s.tokenAt > 5 * 60 * 60_000L
+    }
+
+    /**
+     * 主动续期。null = 续上了（或本来不用续），否则是可读的失败原因。
+     * 以前只在车端登录失败时顺手试一次，续不上也没人知道，界面继续拿旧车况冒充当前。
+     */
+    suspend fun renewToken(): String? = withContext(Dispatchers.IO) {
+        if (!loggedIn()) return@withContext null
+        val before = s.tokenAt
+        val r = runCatching { api().refreshAccount() }
+        val why: String? = r.exceptionOrNull()?.let { it.message ?: "续期请求没能发出去" }
+            ?: r.getOrNull()?.let { o ->
+                val code = o.optInt("code")
+                when {
+                    code in listOf(0, 200) && s.tokenAt > before -> null
+                    code in listOf(0, 200) -> "云端受理了但没给新 token"
+                    else -> msg(o).ifBlank { "云端拒绝续期（code $code）" }
+                }
+            }
+        if (why == null) store.save(s)
+        why
+    }
+
     suspend fun sendSms(phone: String): String = withContext(Dispatchers.IO) {
         val r = api().sendSms(phone)
         store.save(s)

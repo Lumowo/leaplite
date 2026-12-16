@@ -133,6 +133,8 @@ class WatchService : Service() {
         var parkedSince = 0L
         var lastKey: String? = null
         var lastPushAt = 0L
+        var lastAuthAlert = 0L
+        var lastReadAlert = 0L
         var prevCharging: Boolean? = null
         /** 已经提醒到的低电档位：0 = 30%、1 = 20%、2 = 10%，-1 表示还没提醒 */
         var socTierDone = -1
@@ -145,14 +147,39 @@ class WatchService : Service() {
                 delay(60_000)
                 continue
             }
+            val nowMs = System.currentTimeMillis()
+            // 后台也得自己续期，不然挂到第 6 小时就只剩下空转；续不上必须出声
+            if (repo.tokenDue()) {
+                val why = runCatching { repo.renewToken() }.getOrNull()
+                if (why != null && nowMs - lastAuthAlert > 60 * 60_000L) {
+                    lastAuthAlert = nowMs
+                    runCatching {
+                        Notifier.alert(
+                            this@WatchService,
+                            "登录已过期",
+                            "后台续期失败：$why。值守还在跑，但读不到车况，打开轻驭重新登录"
+                        )
+                    }
+                }
+            }
             val st = runCatching { repo.state() }.getOrNull()
             if (st == null) {
+                // 读不到车况不能无限沉默：半小时说一次，别把「一直在失败」装成「一切正常」
+                if (nowMs - lastReadAlert > 30 * 60_000L) {
+                    lastReadAlert = nowMs
+                    runCatching {
+                        Notifier.alert(
+                            this@WatchService,
+                            "后台读不到车况",
+                            "已经连续失败一段时间，可能是网络、云端或登录失效。离车提醒暂时不可靠，打开轻驭点刷新看看"
+                        )
+                    }
+                }
                 delay(interval)
                 continue
             }
 
             // 驻车满 90 秒才认定「离车」，按真实时间算，不受轮询间隔影响
-            val nowMs = System.currentTimeMillis()
             if (st.parked) {
                 if (parkedSince == 0L) parkedSince = nowMs
             } else {

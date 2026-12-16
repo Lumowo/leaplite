@@ -47,6 +47,8 @@ class Sess {
     var deviceId: String = ""
     var phone: String? = null
     var token: String? = null
+    /** 账号 token 拿到手的时刻：约 6 小时有效，靠它判断该不该提前续 */
+    var tokenAt: Long = 0L
     var refreshToken: String? = null
     var accountId: String? = null
     var carToken: String? = null
@@ -295,7 +297,10 @@ class Api(val s: Sess) {
                 if (vo.has("token")) break
             }
             if (!vo.has("token") && data?.has("token") == true) vo = data
-            vo.optString("token").takeIf { it.isNotEmpty() }?.let { s.token = it }
+            vo.optString("token").takeIf { it.isNotEmpty() }?.let {
+                s.token = it
+                s.tokenAt = System.currentTimeMillis()
+            }
             vo.optString("refreshToken").takeIf { it.isNotEmpty() }?.let { s.refreshToken = it }
             val uid = vo.optString("accountId").ifEmpty { vo.optString("userId") }
             if (uid.isNotEmpty()) s.accountId = uid
@@ -327,7 +332,13 @@ class Api(val s: Sess) {
         s.token?.let { h["XFX-CDN-CROSS-NODE"] = it }
         val r = http("GET", "${K.ACC}/appuseroperate/getnewtoken?$q", h)
         if (r.optInt("code") in listOf(0, 200)) {
-            r.optJSONObject("data")?.optString("token")?.takeIf { it.isNotEmpty() }?.let { s.token = it }
+            val d = r.optJSONObject("data")
+            d?.optString("token")?.takeIf { it.isNotEmpty() }?.let {
+                s.token = it
+                s.tokenAt = System.currentTimeMillis()
+            }
+            // 云端有时连 refreshToken 一起换新，不接住下一次就没得续了
+            d?.optString("refreshToken")?.takeIf { it.isNotEmpty() }?.let { s.refreshToken = it }
         }
         return r
     }

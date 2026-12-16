@@ -10,6 +10,7 @@ class Store(ctx: Context) {
         s.deviceId = sp.getString("deviceId", null) ?: UUID.randomUUID().toString().replace("-", "")
         s.phone = sp.getString("phone", null)
         s.token = sp.getString("token", null)
+        s.tokenAt = sp.getLong("tokenAt", 0L)
         s.refreshToken = sp.getString("refreshToken", null)
         s.accountId = sp.getString("accountId", null)
         s.carToken = sp.getString("carToken", null)
@@ -27,6 +28,7 @@ class Store(ctx: Context) {
             .putString("deviceId", s.deviceId)
             .putString("phone", s.phone)
             .putString("token", s.token)
+            .putLong("tokenAt", s.tokenAt)
             .putString("refreshToken", s.refreshToken)
             .putString("accountId", s.accountId)
             .putString("carToken", s.carToken)
@@ -42,7 +44,7 @@ class Store(ctx: Context) {
 
     fun clearSession() {
         sp.edit()
-            .remove("phone").remove("token").remove("refreshToken").remove("accountId")
+            .remove("phone").remove("token").remove("tokenAt").remove("refreshToken").remove("accountId")
             .remove("carToken").remove("carTokenAt").remove("r2").remove("r3")
             .remove("vin").remove("carType").remove("carName").remove("pin")
             .apply()
