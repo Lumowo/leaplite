@@ -81,6 +81,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     style = T.micro.copy(fontSize = 11.sp),
                     color = D.ink3
                 )
+                StaleLine(st.updatedAt)
             }
             Text(
                 if (st.planBusy) "读取中…" else "读计划",

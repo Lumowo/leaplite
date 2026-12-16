@@ -725,4 +725,30 @@ private fun CarTop(vals: List<Double?>) {
     }
 }
 
-
+/**
+ * 数据新鲜度：车况超过 3 分钟没读到就显形。
+ * 界面上大量"全部正常""已锁车"是绝对判断，旧数据必须自己说明自己是旧的，
+ * 否则用户看到的是一个和两小时前一模一样的界面。刚读到新数据时什么都不画。
+ */
+@Composable
+fun StaleLine(updatedAt: Long, modifier: Modifier = Modifier, staleMs: Long = 3 * 60_000L) {
+    if (updatedAt <= 0L) return
+    if (System.currentTimeMillis() - updatedAt <= staleMs) return
+    Row(
+        modifier.fillMaxWidth().padding(top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(5.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(D.warn)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "数据 ${hhmm(updatedAt)} · 未刷新，可能不是当前状态",
+            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+            color = D.warn
+        )
+    }
+}

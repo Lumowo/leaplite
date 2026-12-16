@@ -83,6 +83,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     style = T.micro.copy(fontSize = 11.sp),
                     color = D.ink3
                 )
+                StaleLine(st.updatedAt)
             }
             Text(
                 "一键除霜",

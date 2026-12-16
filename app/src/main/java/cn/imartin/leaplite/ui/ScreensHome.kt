@@ -109,6 +109,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
     val cur = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
     val model = modelOf(cur)
     val now = System.currentTimeMillis()
+    val stale = st.updatedAt > 0 && now - st.updatedAt > 3 * 60_000L
     val week = Sample.within(st.history, 7, now)
     val series = Sample.dailySoc(week, 7, now)
     Screen(onRefresh = { vm.refresh() }, refreshing = st.loading) {
@@ -124,11 +125,23 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                             if (isNotEmpty()) append(" · ")
                             append("${s.gearText} 档")
                         }
-                        if (st.updatedAt > 0) append(" · 更新 ${hhmm(st.updatedAt)}")
+                        if (st.updatedAt > 0) {
+                            // 超过 3 分钟没读到车况，就不能再拿"· 更新 11:26"糊过去
+                            if (stale) append(" · 数据 ${hhmm(st.updatedAt)} 未刷新")
+                            else append(" · 更新 ${hhmm(st.updatedAt)}")
+                        }
                     },
                     style = T.micro.copy(fontSize = 11.sp, letterSpacing = 0.1.sp),
-                    color = D.ink3
+                    color = if (stale) D.warn else D.ink3
                 )
+                if (stale) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "点右上刷新，或下拉重新读取",
+                        style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                        color = D.ink3
+                    )
+                }
             }
             Row(
                 Modifier.clip(CircleShape).clickable { vm.refresh() }

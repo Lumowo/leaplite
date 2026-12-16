@@ -20,6 +20,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,6 +63,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -182,8 +184,9 @@ private fun Root(startRoute: String?) {
     BackHandler(enabled = st.loggedIn && route !in TABS.map { it.first }) { route = "more" }
 
     val banner = st.err ?: st.msg
+    // 成功提示自己走；错误必须由人确认，别让一句报错自己消失掉
     LaunchedEffect(st.msgId) {
-        if (banner != null) {
+        if (st.err == null && st.msg != null) {
             delay(2800)
             vm.clearMsg()
         }
@@ -294,10 +297,19 @@ private fun Root(startRoute: String?) {
                         .padding(bottom = 96.dp, start = 24.dp, end = 24.dp)
                         .widthIn(max = 420.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (st.err != null) D.warn else D.stage)
+                        .background(if (st.err != null) D.danger else D.stage)
+                        .then(if (st.err != null) Modifier.clickable { vm.clearMsg() } else Modifier)
                         .padding(horizontal = 18.dp, vertical = 14.dp)
                 ) {
-                    Text(banner, style = T.body, color = Color.White)
+                    if (st.err != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(banner, style = T.body, color = Color.White, modifier = Modifier.weight(1f, false))
+                            Spacer(Modifier.width(12.dp))
+                            Text("轻点关闭", style = T.micro.copy(fontSize = 10.sp), color = Color(0xCCFFFFFF))
+                        }
+                    } else {
+                        Text(banner, style = T.body, color = Color.White)
+                    }
                 }
             }
         } else if (st.busy) {

@@ -41,7 +41,20 @@ data class ChargeSession(
     val fee: Double get() = kwh * price
 }
 
-class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 2) {
+/**
+ * 一条操作记录：谁、什么时候、做了什么、成没成。
+ * ok：1 成功 / 0 失败 / 2 云端受理但车况没变（未确认，不能算成功）。
+ */
+data class OpLog(
+    val ts: Long,
+    /** cmd 车控 / setting 设置 / read 读数据 / io 导入导出 / auth 登录续期 */
+    val kind: String,
+    val label: String,
+    val ok: Int,
+    val detail: String?
+)
+
+class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE day(vin TEXT NOT NULL, d TEXT NOT NULL, " +
@@ -51,6 +64,7 @@ class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 2) {
             "CREATE TABLE snap(vin TEXT NOT NULL, ts INTEGER NOT NULL, soc REAL NOT NULL, " +
                 "charging INTEGER NOT NULL, kw REAL NOT NULL, PRIMARY KEY(vin, ts))"
         )
+        db.execSQL(OP_TABLE)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
@@ -61,6 +75,16 @@ class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 2) {
                     "soc REAL NOT NULL, charging INTEGER NOT NULL, kw REAL NOT NULL, PRIMARY KEY(vin, ts))"
             )
         }
+        if (old < 3) {
+            // 1.48：补操作记录表，之前没有记录可留，直接建空表
+            db.execSQL(OP_TABLE)
+        }
+    }
+
+    private companion object {
+        const val OP_TABLE =
+            "CREATE TABLE IF NOT EXISTS op(id INTEGER PRIMARY KEY AUTOINCREMENT, vin TEXT NOT NULL, " +
+                "ts INTEGER NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL, ok INTEGER NOT NULL, detail TEXT)"
     }
 }
 
@@ -85,6 +109,53 @@ object Ledger {
 
     private fun db(ctx: Context): SQLiteDatabase =
         (helper ?: LedgerDB(ctx.applicationContext).also { helper = it }).writableDatabase
+
+    /**
+     * 记一条操作。所有车控、设置、导入导出、登录都从这里落库，
+     * 只留最近 2000 条，超了删最旧的（SQLite 里这点数据不到 1 MB）。
+     */
+    fun op(ctx: Context, vin: String?, kind: String, label: String, ok: Int, detail: String? = null) {
+        if (vin.isNullOrEmpty() || label.isEmpty()) return
+        runCatching {
+            val d = db(ctx)
+            d.execSQL(
+                "INSERT INTO op(vin,ts,kind,label,ok,detail) VALUES(?,?,?,?,?,?)",
+                arrayOf<Any?>(vin, System.currentTimeMillis(), kind, label, ok, detail)
+            )
+            d.execSQL(
+                "DELETE FROM op WHERE vin=? AND id NOT IN " +
+                    "(SELECT id FROM op WHERE vin=? ORDER BY id DESC LIMIT 2000)",
+                arrayOf(vin, vin)
+            )
+        }
+    }
+
+    /** 最近的记录，新的在前。 */
+    fun ops(ctx: Context, vin: String?, limit: Int = 60): List<OpLog> {
+        if (vin.isNullOrEmpty()) return emptyList()
+        val out = ArrayList<OpLog>()
+        runCatching {
+            db(ctx).rawQuery(
+                "SELECT ts,kind,label,ok,detail FROM op WHERE vin=? ORDER BY ts DESC, id DESC LIMIT $limit",
+                arrayOf(vin)
+            ).use { c ->
+                while (c.moveToNext()) {
+                    out.add(
+                        OpLog(
+                            c.getLong(0), c.getString(1), c.getString(2), c.getInt(3),
+                            if (c.isNull(4)) null else c.getString(4)
+                        )
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    fun clearOps(ctx: Context, vin: String?) {
+        if (vin.isNullOrEmpty()) return
+        runCatching { db(ctx).execSQL("DELETE FROM op WHERE vin=?", arrayOf(vin)) }
+    }
 
     fun record(ctx: Context, vin: String?, odo: Double?, soc: Double?, charging: Boolean = false, kw: Double? = null) {
         if (vin.isNullOrEmpty() || odo == null || odo <= 0.0) return
@@ -341,6 +412,34 @@ object Ledger {
                 .append(s.minutes).append(',')
                 .append(s.avgKw?.let { String.format(java.util.Locale.CHINA, "%.2f", it) } ?: "")
                 .append('\n')
+        }
+        sb.append("\n## 操作记录\n")
+        sb.append("time,kind,label,result,detail\n")
+        if (!vin.isNullOrEmpty()) {
+            runCatching {
+                db(ctx).rawQuery(
+                    "SELECT ts,kind,label,ok,detail FROM op WHERE vin=? ORDER BY ts ASC",
+                    arrayOf(vin)
+                ).use { c ->
+                    val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+                    while (c.moveToNext()) {
+                        val t = java.time.Instant.ofEpochMilli(c.getLong(0))
+                            .atZone(java.time.ZoneId.systemDefault()).format(fmt)
+                        val result = when (c.getInt(3)) {
+                            1 -> "成功"
+                            2 -> "未确认"
+                            else -> "失败"
+                        }
+                        val detail = (if (c.isNull(4)) "" else c.getString(4) ?: "")
+                            .replace(",", "，").replace("\n", " ")
+                        sb.append(t).append(',')
+                            .append(c.getString(1)).append(',')
+                            .append(c.getString(2).replace(",", "，")).append(',')
+                            .append(result).append(',')
+                            .append(detail).append('\n')
+                    }
+                }
+            }
         }
         return sb.toString()
     }

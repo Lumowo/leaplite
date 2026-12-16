@@ -66,7 +66,9 @@ data class Ui(
     /** 离车值守轮询间隔（秒） */
     val pollSec: Int = 60,
     /** 位置场景最近几次触发（本机记录，新的在前） */
-    val sceneLogs: List<String> = emptyList()
+    val sceneLogs: List<String> = emptyList(),
+    /** 本机操作记录：车控、设置、导入导出、登录，新的在前 */
+    val ops: List<cn.imartin.leaplite.data.OpLog> = emptyList()
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -102,7 +104,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val dark = resolveDark(getApplication(), m)
         cn.imartin.leaplite.ui.D.apply(dark)
         _st.update { it.copy(themeMode = m, dark = dark) }
-        if (notify) say(if (m == 2) "已切到黑夜" else if (m == 1) "已切到白天" else "跟随系统明暗")
+        if (notify) {
+            say(if (m == 2) "已切到黑夜" else if (m == 1) "已切到白天" else "跟随系统明暗")
+            op("setting", "主题 → " + if (m == 2) "黑夜" else if (m == 1) "白天" else "跟随系统", 1)
+        }
         cn.imartin.leaplite.svc.WidgetUpdate.push(getApplication())
     }
 
@@ -156,6 +161,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun commitPrep(list: List<Prep>, msg: String?) {
         repo.savePrep(list)
+        if (msg != null) op("setting", msg, 1)
         PrepScheduler.reschedule(getApplication())
         _st.update { it.copy(prep = list) }
         if (msg != null) say(msg)
@@ -169,6 +175,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _st.update { it.copy(err = text, msgId = it.msgId + 1) }
     }
 
+    // ---------- 操作记录 ----------
+
+    /** ok：1 成功 / 0 失败 / 2 云端受理但车况没变（未确认） */
+    private fun op(kind: String, label: String, ok: Int, detail: String? = null) {
+        Ledger.op(getApplication(), repo.vin(), kind, label, ok, detail)
+        _st.update { it.copy(ops = Ledger.ops(getApplication(), repo.vin(), 60)) }
+    }
+
+    fun reloadOps() {
+        _st.update { it.copy(ops = Ledger.ops(getApplication(), repo.vin(), 60)) }
+    }
+
+    fun clearOps() {
+        Ledger.clearOps(getApplication(), repo.vin())
+        _st.update { it.copy(ops = emptyList()) }
+        say("操作记录已清空")
+    }
+
     fun boot() {
         _st.update {
             it.copy(
@@ -179,6 +203,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 quick = repo.store.quickActions.split(",").filter { q -> q.isNotEmpty() },
                 prep = repo.prep(),
                 sceneLogs = repo.sceneLogs(),
+                ops = Ledger.ops(getApplication(), repo.vin(), 60),
                 history = repo.history(),
                 ledger = Ledger.months(getApplication(), repo.vin()),
                 ledgerYear = Ledger.year(getApplication(), repo.vin()),
@@ -207,7 +232,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             if (spinner) _st.update { it.copy(loading = true) }
-            loadState()
+            val s = loadState()
+            // 手动刷一次也留痕：成功记一条，失败已经在 loadState 里记过了
+            if (spinner && s != null) op("read", "刷新车况", 1)
             if (spinner) _st.update { it.copy(loading = false) }
         }
     }
@@ -236,7 +263,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
-        out.onFailure { e -> _st.update { it.copy(err = e.message ?: "读取失败") } }
+        out.onFailure { e ->
+            val m = e.message ?: "读取失败"
+            fail(m)
+            op("read", "读取车况", 0, m)
+        }
         return out.getOrNull()
     }
 
@@ -256,6 +287,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _st.update { it.copy(packKwh = v) }
         reloadLedger()
         say("电池容量按 ${v.toInt()} kWh 估算")
+        op("setting", "电池容量 → ${v.toInt()} kWh", 1)
     }
 
     /** 改电价：只影响本机估算的电费。 */
@@ -265,6 +297,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _st.update { it.copy(priceYuan = v) }
         reloadLedger()
         say("电费按 ${String.format(java.util.Locale.CHINA, "%.2f", v)} 元/度算")
+        op("setting", "电价 → ${String.format(java.util.Locale.CHINA, "%.2f", v)} 元/度", 1)
     }
 
     /** 改值守轮询间隔：服务每轮都重读设置，下一轮就生效。 */
@@ -273,6 +306,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.store.pollSec = v
         _st.update { it.copy(pollSec = v) }
         say(if (repo.store.remindEnabled) "值守间隔改成 $v 秒" else "值守没开，开了以后按 $v 秒轮询")
+        op("setting", "值守间隔 → $v 秒", 1)
     }
 
     /** 进「自动化」页时重读场景触发记录：记录是后台服务写的，界面得重新拿。 */
@@ -310,6 +344,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         say("已切换到 ${v.name}")
+        op("setting", "切换车辆 → ${v.name}", 1)
         refresh()
     }
 
@@ -345,8 +380,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 )
                 f.name
-            }.onSuccess { name -> say("已生成 $name") }
-                .onFailure { fail("导出失败：${it.message ?: "未知原因"}") }
+            }.onSuccess { name ->
+                say("已生成 $name")
+                op("io", "导出账本", 1, name)
+            }
+                .onFailure {
+                    fail("导出失败：${it.message ?: "未知原因"}")
+                    op("io", "导出账本", 0, it.message)
+                }
         }
     }
 
@@ -368,8 +409,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         if (days == 0 && snaps == 0) "这个文件里的记录本机都有了，没重复写入"
                         else "已导入 $days 天快照、$snaps 条采样"
                     )
+                    op("io", "导入账本", 1, "$days 天 / $snaps 条采样")
                 }
-                .onFailure { fail("导入失败：${it.message ?: "文件格式不对"}") }
+                .onFailure {
+                    fail("导入失败：${it.message ?: "文件格式不对"}")
+                    op("io", "导入账本", 0, it.message)
+                }
         }
     }
 
@@ -393,15 +438,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess {
                     _st.update { s -> s.copy(loggedIn = true, pinSet = repo.hasPin()) }
                     say("登录成功")
+                    op("auth", "登录", 1, phone)
                     refresh()
                     loadVehicles()
                 }
-                .onFailure { fail(it.message ?: "登录失败") }
+                .onFailure {
+                    fail(it.message ?: "登录失败")
+                    op("auth", "登录", 0, it.message)
+                }
             _st.update { it.copy(loading = false) }
         }
     }
 
     fun logout() {
+        // 先留痕再清状态：清完就不知道该记给哪辆车了
+        op("auth", "退出登录", 1)
         repo.logout()
         _st.value = Ui(loggedIn = false)
     }
@@ -409,6 +460,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setPin(pin: String) {
         repo.setPin(pin)
         _st.update { it.copy(pinSet = true) }
+        op("setting", "设置操作密码", 1)
         say("操作密码已保存")
     }
 
@@ -430,7 +482,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val out = runCatching { block() }
                 _st.update { it.copy(loading = false) }
                 out.onSuccess { extra -> say(extra ?: label) }
-                    .onFailure { fail(it.message ?: "操作失败") }
+                    .onFailure {
+                        val m = it.message ?: "操作失败"
+                        fail(m)
+                        op("cmd", label, 0, m)
+                    }
                 if (out.isFailure) {
                     // 失败时也读一次，但不要再把错误条清掉
                     loadState()
@@ -440,14 +496,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // 云端车况有延迟：指令下发后 3.5s 再读一次，开关和状态条跟真车对齐
                 delay(3500)
                 loadState()
-                if (verify == null) return@launch
+                if (verify == null) {
+                    op("cmd", label, 1)
+                    return@launch
+                }
                 // 车端动作本来就要几秒（关窗、抬尾门），再给两次机会才判定没执行
                 for (attempt in 0 until 2) {
                     val s1 = loadState()
-                    if (s1 != null && runCatching { verify.invoke(s1) }.getOrDefault(true)) return@launch
+                    if (s1 != null && runCatching { verify.invoke(s1) }.getOrDefault(true)) {
+                        op("cmd", label, 1)
+                        return@launch
+                    }
                     if (attempt == 0) delay(2500)
                 }
-                fail("$label：云端受理了，但车端状态没变，可能没执行，过一会儿下拉再刷一次")
+                // 读不到车况（登录过期、断网）和"车端真没动"是两回事，不能混成一句话
+                val why = _st.value.err
+                if (why != null) {
+                    fail("$label：指令已下发，但读不到车况，是否生效无法确认（$why）")
+                    op("cmd", label, 2, "读不到车况：$why")
+                } else {
+                    fail("$label：云端受理了，但车端状态没变，可能没执行，过一会儿下拉再刷一次")
+                    op("cmd", label, 2, "车端状态未变化")
+                }
             } finally {
                 _st.update { it.copy(busy = false) }
             }
@@ -644,8 +714,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _st.update { it.copy(planBusy = false) }
             out.onSuccess { p ->
                 _st.update { it.copy(plan = p) }
-                if (announce) say("充电计划已读取 · 上限 " + p.percent + "%")
-            }.onFailure { e -> fail(e.message ?: "读取充电计划失败") }
+                if (announce) {
+                say("充电计划已读取 · 上限 " + p.percent + "%")
+                op("read", "读取充电计划", 1)
+            }
+            }.onFailure { e ->
+            fail(e.message ?: "读取充电计划失败")
+            op("read", "读取充电计划", 0, e.message)
+        }
         }
     }
 
@@ -674,8 +750,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _st.update { it.copy(trendBusy = false) }
             out.onSuccess { t ->
                 _st.update { it.copy(trend = t) }
-                if (announce) say("记录已更新 · 总里程 ${t.totalMileage} km")
-            }.onFailure { e -> fail(e.message ?: "读取记录失败") }
+                if (announce) {
+                say("记录已更新 · 总里程 ${t.totalMileage} km")
+                op("read", "读取记录", 1)
+            }
+            }.onFailure { e ->
+            fail(e.message ?: "读取记录失败")
+            op("read", "读取记录", 0, e.message)
+        }
         }
     }
 
@@ -688,7 +770,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // 返回空表示车里这次没上报，得说一句，不然点完像没反应
                     say(if (b == null || b.isEmpty()) "车里这次没上报驻车照片" else "驻车照片已更新")
                 }
-                .onFailure { e -> fail(e.message ?: "读取驻车照片失败") }
+                .onFailure { e ->
+            fail(e.message ?: "读取驻车照片失败")
+            op("read", "读取驻车照片", 0, e.message)
+        }
             _st.update { it.copy(loading = false) }
         }
     }
@@ -703,12 +788,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!ok) {
             if (on) runCatching { cn.imartin.leaplite.svc.WatchService.stop(ctx) }
             fail("离车值守没开起来：系统拦了后台服务，检查一下通知权限和电池优化")
+            op("setting", "开启离车值守", 0, "系统拦了前台服务")
             _st.update { it.copy(watching = repo.store.remindEnabled) }
             return
         }
         repo.store.remindEnabled = on
         _st.update { it.copy(watching = on) }
         say(if (on) "离车值守已开，后台每 ${repo.store.pollSec} 秒看一次" else "离车值守已关")
+        op("setting", if (on) "开启离车值守 · ${repo.store.pollSec} 秒" else "关闭离车值守", 1)
     }
 
     fun setRemindFlag(name: String, on: Boolean) {
@@ -732,6 +819,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (on) "已开 · $label"
             else "已关 · $label"
         )
+        op("setting", (if (on) "开启 " else "关闭 ") + label, 1)
     }
 
     fun remindFlags(): Map<String, Boolean> = mapOf(
@@ -768,6 +856,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.saveScenes(list)
         _st.update { it.copy(scenes = list) }
         say("场景已创建，进驻 ${radius} 米内触发")
+        op("setting", "新建场景 → ${radius} 米内 $action", 1)
     }
 
     fun deleteScene(id: String) {
@@ -775,6 +864,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.saveScenes(list)
         _st.update { it.copy(scenes = list) }
         say("场景已删除")
+        op("setting", "删除场景", 1, id)
     }
 
     fun toggleScene(id: String, on: Boolean) {
@@ -789,6 +879,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else -> "「${sc.name}」已关"
             }
         )
+        op("setting", "场景「${sc?.name ?: id}」→ " + (if (on) "开启" else "关闭"), 1)
     }
 
     fun updateScene(id: String, action: String, radius: Int) {
@@ -798,6 +889,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.saveScenes(list)
         _st.update { it.copy(scenes = list) }
         say("场景已保存 · 进场 $radius 米触发")
+        op("setting", "场景改为进场 $radius 米 · $action", 1)
     }
 
     // ---------- 首页快捷按钮 ----------
@@ -809,6 +901,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.store.quickActions = cur.joinToString(",")
         _st.update { it.copy(quick = cur) }
         say("第 ${index + 1} 个快捷按钮已换")
+        op("setting", "首页快捷 ${index + 1} → $id", 1)
     }
 }
 
