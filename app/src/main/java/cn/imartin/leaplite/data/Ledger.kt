@@ -41,20 +41,7 @@ data class ChargeSession(
     val fee: Double get() = kwh * price
 }
 
-/** 一天的本机用电与温度，记录页的耗电 / 电池温度 / 车内温度三张图都用它。 */
-data class DayLog(
-    val day: String,
-    /** 当天耗电（SOC 下降量 × 电池容量，充电那段不算） */
-    val usedKwh: Double,
-    /** 当天充入（SOC 上升量 × 电池容量） */
-    val chargedKwh: Double,
-    val battAvg: Double?,
-    val battMax: Double?,
-    val cabinAvg: Double?,
-    val cabinMax: Double?
-)
-
-class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 3) {
+class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE day(vin TEXT NOT NULL, d TEXT NOT NULL, " +
@@ -62,8 +49,7 @@ class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 3) {
         )
         db.execSQL(
             "CREATE TABLE snap(vin TEXT NOT NULL, ts INTEGER NOT NULL, soc REAL NOT NULL, " +
-                "charging INTEGER NOT NULL, kw REAL NOT NULL, " +
-                "batt REAL NOT NULL DEFAULT -1, cabin REAL NOT NULL DEFAULT -1, PRIMARY KEY(vin, ts))"
+                "charging INTEGER NOT NULL, kw REAL NOT NULL, PRIMARY KEY(vin, ts))"
         )
     }
 
@@ -72,14 +58,8 @@ class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 3) {
             // 1.26 的 day 表保留，只补 snap 表，不丢已有账本
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS snap(vin TEXT NOT NULL, ts INTEGER NOT NULL, " +
-                    "soc REAL NOT NULL, charging INTEGER NOT NULL, kw REAL NOT NULL, " +
-                    "batt REAL NOT NULL DEFAULT -1, cabin REAL NOT NULL DEFAULT -1, PRIMARY KEY(vin, ts))"
+                    "soc REAL NOT NULL, charging INTEGER NOT NULL, kw REAL NOT NULL, PRIMARY KEY(vin, ts))"
             )
-        }
-        if (old in 2 until 3) {
-            // 1.48：补电池温度 / 车内温度两列，老采样点记 -1（当时没记），不丢历史
-            db.execSQL("ALTER TABLE snap ADD COLUMN batt REAL NOT NULL DEFAULT -1")
-            db.execSQL("ALTER TABLE snap ADD COLUMN cabin REAL NOT NULL DEFAULT -1")
         }
     }
 }
@@ -106,16 +86,7 @@ object Ledger {
     private fun db(ctx: Context): SQLiteDatabase =
         (helper ?: LedgerDB(ctx.applicationContext).also { helper = it }).writableDatabase
 
-    fun record(
-        ctx: Context,
-        vin: String?,
-        odo: Double?,
-        soc: Double?,
-        charging: Boolean = false,
-        kw: Double? = null,
-        batt: Double? = null,
-        cabin: Double? = null
-    ) {
+    fun record(ctx: Context, vin: String?, odo: Double?, soc: Double?, charging: Boolean = false, kw: Double? = null) {
         if (vin.isNullOrEmpty() || odo == null || odo <= 0.0) return
         val day = LocalDate.now().toString()
         val now = System.currentTimeMillis()
@@ -135,11 +106,8 @@ object Ledger {
                     kotlin.math.abs(last.second - soc) < 0.5 && last.third == charging
                 if (!skip) {
                     d.execSQL(
-                        "INSERT OR REPLACE INTO snap(vin,ts,soc,charging,kw,batt,cabin) VALUES(?,?,?,?,?,?,?)",
-                        arrayOf(
-                            vin, now, soc, if (charging) 1 else 0, kw ?: 0.0,
-                            batt ?: -1.0, cabin ?: -1.0
-                        )
+                        "INSERT OR REPLACE INTO snap(vin,ts,soc,charging,kw) VALUES(?,?,?,?,?)",
+                        arrayOf(vin, now, soc, if (charging) 1 else 0, kw ?: 0.0)
                     )
                     // 只留 180 天，别让一个后台轮询把库撑大
                     d.execSQL("DELETE FROM snap WHERE vin=? AND ts < ?", arrayOf(vin, now - 180L * 86400_000L))
@@ -311,86 +279,6 @@ object Ledger {
                 if (it.moveToFirst()) it.getInt(0) else 0
             }
         }.getOrDefault(0)
-
-    /**
-     * 近 days 天（含今天）逐日汇总：耗电、充入、电池温度、车内温度。
-     *
-     * 耗电与充入由"同一天内相邻采样"的 SOC 变化换算（跨天的差值不算，免得夜里停车那段记到某一天头上）；
-     * 温度取当天采样的均值与最高值，那天没采到就是 null。返回的天数是固定的，
-     * 界面直接按天画格子，没有数据的那天是 0 而不是缺一根柱子。
-     */
-    fun daily(ctx: Context, vin: String?, days: Int = 7): List<DayLog> {
-        if (vin.isNullOrEmpty()) return emptyList()
-        val pack = packOf(ctx)
-        val zone = java.time.ZoneId.systemDefault()
-        val today = LocalDate.now()
-        val from = today.minusDays((days - 1).toLong())
-        data class S(val day: LocalDate, val soc: Double, val batt: Double, val cabin: Double)
-        val rows = ArrayList<S>()
-        runCatching {
-            val since = from.atStartOfDay(zone).toInstant().toEpochMilli()
-            db(ctx).rawQuery(
-                "SELECT ts,soc,batt,cabin FROM snap WHERE vin=? AND ts>=$since ORDER BY ts ASC",
-                arrayOf(vin)
-            ).use { c ->
-                while (c.moveToNext()) {
-                    rows.add(
-                        S(
-                            java.time.Instant.ofEpochMilli(c.getLong(0)).atZone(zone).toLocalDate(),
-                            c.getDouble(1), c.getDouble(2), c.getDouble(3)
-                        )
-                    )
-                }
-            }
-        }
-        val used = HashMap<LocalDate, Double>()
-        val charged = HashMap<LocalDate, Double>()
-        val battSum = HashMap<LocalDate, Double>()
-        val battMax = HashMap<LocalDate, Double>()
-        val battN = HashMap<LocalDate, Int>()
-        val cabinSum = HashMap<LocalDate, Double>()
-        val cabinMax = HashMap<LocalDate, Double>()
-        val cabinN = HashMap<LocalDate, Int>()
-        var prev: S? = null
-        for (s in rows) {
-            val p = prev
-            if (p != null && p.day == s.day) {
-                val delta = s.soc - p.soc
-                if (delta < -0.01) used[s.day] = (used[s.day] ?: 0.0) + (-delta) / 100.0 * pack
-                else if (delta > 0.01) charged[s.day] = (charged[s.day] ?: 0.0) + delta / 100.0 * pack
-            }
-            if (s.batt > -50.0) {
-                battSum[s.day] = (battSum[s.day] ?: 0.0) + s.batt
-                battN[s.day] = (battN[s.day] ?: 0) + 1
-                battMax[s.day] = maxOf(battMax[s.day] ?: s.batt, s.batt)
-            }
-            if (s.cabin > -50.0) {
-                cabinSum[s.day] = (cabinSum[s.day] ?: 0.0) + s.cabin
-                cabinN[s.day] = (cabinN[s.day] ?: 0) + 1
-                cabinMax[s.day] = maxOf(cabinMax[s.day] ?: s.cabin, s.cabin)
-            }
-            prev = s
-        }
-        val out = ArrayList<DayLog>(days)
-        var d = from
-        while (!d.isAfter(today)) {
-            val bn = battN[d] ?: 0
-            val cn = cabinN[d] ?: 0
-            out.add(
-                DayLog(
-                    day = "${d.monthValue}/${d.dayOfMonth}",
-                    usedKwh = used[d] ?: 0.0,
-                    chargedKwh = charged[d] ?: 0.0,
-                    battAvg = if (bn > 0) (battSum[d] ?: 0.0) / bn else null,
-                    battMax = battMax[d],
-                    cabinAvg = if (cn > 0) (cabinSum[d] ?: 0.0) / cn else null,
-                    cabinMax = cabinMax[d]
-                )
-            )
-            d = d.plusDays(1)
-        }
-        return out
-    }
 
     /**
      * 导出成 CSV 文本：前半段是每日快照，后半段是充电采样，中间空行隔开。

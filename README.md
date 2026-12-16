@@ -22,7 +22,7 @@
 
 ### 记录
 
-云端上周能耗拆分（驱动 / 空调 / 其它）、近六周百公里电耗、每日里程、车龄；本机用电记录（7 / 14 / 30 天可切，按天耗电与「最费电的几天」排行）；电池温度与车内温度曲线（逐日均价 + 当天最高）；本机月度账本（里程、记录天数、估算充电量、估算电费，可导出 / 导入 CSV）。
+云端上周能耗拆分（驱动 / 空调 / 其它）、近六周百公里电耗、每日里程、车龄；本机月度账本（里程、记录天数、估算充电量、估算电费，可导出 / 导入 CSV）。
 
 ### 更多
 
@@ -99,7 +99,7 @@ app/src/main/java/cn/imartin/leaplite/
 │   ├── CarModel.kt     车型能力表（座位数、有没有增程版）
 │   ├── Repo.kt         会话保鲜、车辆列表、指令封装、充电计划、记录
 │   ├── Store.kt        SharedPreferences：会话、设置、提醒开关
-│   ├── Ledger.kt       本机账本（SQLite）：月度汇总、逐日耗电与温度、CSV 导入导出
+│   ├── Ledger.kt       本机月度账本（SQLite）与 CSV 导入导出
 │   ├── Scene.kt        位置场景模型、haversine 距离
 │   ├── Prep.kt         定时备车模型
 │   └── Sample.kt       采样点，供每日里程与充电历史还原
@@ -142,7 +142,7 @@ app/src/main/java/cn/imartin/leaplite/
 
 ## 更新记录
 
-逐版改动见 [CHANGELOG.md](CHANGELOG.md)。当前版本 1.48（versionCode 49）。
+逐版改动见 [CHANGELOG.md](CHANGELOG.md)。当前版本 1.47（versionCode 48）。
 
 ## 许可
 
