@@ -7,6 +7,10 @@
 > 非官方项目，与零跑汽车无任何关联；接口行为随官方服务变化，仅供个人自用与学习，风险自负。
 > 车控涉及真实车辆动作，请勿在公共场合暴露账号凭据。
 
+## 下载
+
+不想自己编：到 [Releases](https://github.com/Lumowo/leaplite/releases) 下载最新的 `LeapLite-<版本>.apk`，手机允许「安装未知来源应用」后直接装。最新一版是 [v1.47](https://github.com/Lumowo/leaplite/releases/tag/v1.47)。
+
 ## 编译
 
 环境已装在 `E:\envs`：
