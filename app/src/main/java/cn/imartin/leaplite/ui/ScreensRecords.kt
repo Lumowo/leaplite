@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -126,6 +127,10 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                 XRow(series.map { it.first })
             }
         }
+        Gap(10)
+
+        // 操作记录紧跟电量主图：这是"我点过什么"的账，不该压到页面最底下
+        OpCard(st, vm)
         Gap(10)
 
         // 四格
@@ -250,8 +255,6 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                 )
             }
         }
-        Gap(12)
-        OpCard(st, vm)
         Gap(14)
         EmptyHint("逐条行程官方已按规定下线，云端取不到")
     }
@@ -967,22 +970,29 @@ private fun opResult(ok: Int): Pair<Color, String> = when (ok) {
 @Composable
 private fun OpCard(st: Ui, vm: MainViewModel) {
     val ctx = LocalContext.current
-    var onlyBad by remember { mutableStateOf(true) }
+    // 默认就把话全摆出来：1.50 之前默认「只看异常」，正常操作全被折叠，
+    // 点了一堆按钮进来只看到一句「没有失败或未确认的记录」，等于白记
+    var onlyBad by remember { mutableStateOf(false) }
     var open by remember(onlyBad) { mutableStateOf(-1) }
     var askClear by remember { mutableStateOf(false) }
     val bad = st.ops.count { it.ok != 1 }
     val rows = if (onlyBad) st.ops.filter { it.ok != 1 } else st.ops
+    // 进页面就重读一次：别让上一次会话留下的旧列表冒充这次
+    LaunchedEffect(Unit) { vm.reloadOps() }
 
     VCard(pad = 14) {
         CardHead(
             "操作记录",
-            trailing = if (bad > 0) "$bad 条失败或未确认" else "${st.ops.size} 条",
+            trailing = when {
+                st.ops.isEmpty() -> "暂无"
+                else -> "${st.ops.size} 条 · 最近 ${opTime(st.ops.first().ts)}"
+            },
             accent = bad > 0
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            OpChip("只看异常", onlyBad) { onlyBad = true }
-            Spacer(Modifier.width(8.dp))
             OpChip("全部 ${st.ops.size}", !onlyBad) { onlyBad = false }
+            Spacer(Modifier.width(8.dp))
+            OpChip("只看异常 $bad", onlyBad) { onlyBad = true }
             Spacer(Modifier.weight(1f))
             if (st.ops.isNotEmpty()) {
                 Text(
