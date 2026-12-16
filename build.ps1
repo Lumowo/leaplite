@@ -1,4 +1,4 @@
-param([switch]$Install, [switch]$Clean)
+﻿param([switch]$Install, [switch]$Clean)
 
 $ErrorActionPreference = "Stop"
 $env:JAVA_HOME = "E:\envs\jdk-17.0.21.1+2"
