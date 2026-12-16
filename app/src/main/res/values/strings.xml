@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">轻驭</string>
+    <string name="w_act_lock">锁车</string>
+    <string name="w_act_unlock">解锁</string>
+    <string name="w_act_find">寻车鸣笛</string>
+    <string name="w_act_window">关闭车窗</string>
+    <string name="w_act_trunk">开后备箱</string>
+    <string name="w_act_refresh">刷新车况</string>
+    <string name="w_tip_lock">门锁状态</string>
+    <string name="w_tip_window">车窗状态</string>
+    <string name="w_tip_charge">充电中</string>
+    <string name="w_lb_lock">锁车</string>
+    <string name="w_lb_unlock">解锁</string>
+    <string name="w_lb_find">鸣笛</string>
+    <string name="w_lb_win">关窗</string>
+    <string name="w_lb_trunk">尾门</string>
+    <string name="w_lb_refresh">刷新</string></resources>
+
+
+

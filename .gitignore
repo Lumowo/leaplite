@@ -1,0 +1,24 @@
+# Gradle / 构建产物
+.gradle/
+build/
+app/build/
+local.properties
+
+# 签名与密钥（只在本机 E:\envs 里，绝不入库）
+*.jks
+*.keystore
+*.p12
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# 安装包与临时文件
+*.apk
+*.aab
+*.ap_
+captures/
+.externalNativeBuild/
+.cxx/

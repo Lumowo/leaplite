@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- 加油机：机身 + 观察窗 + 油枪软管 -->
+    <path android:pathData="M4.5,20.5V6.5a2,2 0 0 1 2,-2h4.6a2,2 0 0 1 2,2v14" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M3.2,20.5h11.4" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:fillColor="#00000000" />
+    <path android:pathData="M6.6,7.2h4.4v4.2H6.6z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M13.1,9.6h2.1a1.6,1.6 0 0 1 1.6,1.6v6.2a1.5,1.5 0 0 0 3,0v-7.6l-2.4,-2.4" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+</vector>

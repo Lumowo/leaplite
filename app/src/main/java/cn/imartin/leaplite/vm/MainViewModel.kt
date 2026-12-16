@@ -1,0 +1,815 @@
+package cn.imartin.leaplite.vm
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import cn.imartin.leaplite.data.CarState
+import cn.imartin.leaplite.data.ChargePlan
+import cn.imartin.leaplite.data.Ledger
+import cn.imartin.leaplite.data.Prep
+import cn.imartin.leaplite.data.Repo
+import cn.imartin.leaplite.data.Sample
+import cn.imartin.leaplite.data.Scene
+import cn.imartin.leaplite.data.TrendInfo
+import cn.imartin.leaplite.data.VehicleInfo
+import cn.imartin.leaplite.svc.PrepScheduler
+import cn.imartin.leaplite.svc.WidgetUpdate
+import cn.imartin.leaplite.ui.resolveDark
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class Ui(
+    val loggedIn: Boolean = false,
+    val loading: Boolean = false,
+    /** 有一条车控指令正在路上：界面立刻显示「正在下发」，不让人以为点了没反应 */
+    val busy: Boolean = false,
+    val state: CarState? = null,
+    val updatedAt: Long = 0L,
+    val msg: String? = null,
+    val msgId: Long = 0L,
+    val err: String? = null,
+    val vehicles: List<VehicleInfo> = emptyList(),
+    val plan: ChargePlan? = null,
+    val trend: TrendInfo? = null,
+    val photo: ByteArray? = null,
+    val pinSet: Boolean = false,
+    val watching: Boolean = false,
+    val scenes: List<Scene> = emptyList(),
+    val quick: List<String> = emptyList(),
+    val prep: List<Prep> = emptyList(),
+    val history: List<Sample> = emptyList(),
+    val themeMode: Int = 0,
+    val dark: Boolean = false,
+    /** 电池预热：现在跟着车端真实加热状态走（有功率或车端标记加热中就是开） */
+    val ptcOn: Boolean = false,
+    /** 刚发过"停止预热"，但车端还在加热：用来提示关不掉 */
+    val ptcOffTried: Boolean = false,
+    /** "读计划"正在请求：按钮要变成读取中，避免点了没反应 */
+    val planBusy: Boolean = false,
+    /** "更新"记录正在请求 */
+    val trendBusy: Boolean = false,
+    /** 本机账本：近 6 个月里程 / 充电估算 */
+    val ledger: List<cn.imartin.leaplite.data.PeriodStat> = emptyList(),
+    /** 今年累计 */
+    val ledgerYear: cn.imartin.leaplite.data.PeriodStat? = null,
+    /** 账本里攒了多少天快照 */
+    val ledgerDays: Int = 0,
+    /** 充电历史（本机快照合并出来的） */
+    val sessions: List<cn.imartin.leaplite.data.ChargeSession> = emptyList(),
+    /** 账本口径：电池容量（kWh） */
+    val packKwh: Double = 70.0,
+    /** 账本口径：电费单价（元/度） */
+    val priceYuan: Double = 0.6,
+    /** 离车值守轮询间隔（秒） */
+    val pollSec: Int = 60,
+    /** 位置场景最近几次触发（本机记录，新的在前） */
+    val sceneLogs: List<String> = emptyList()
+)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+
+    val repo = Repo.get(app)
+    private val _st = MutableStateFlow(
+        Ui(
+            loggedIn = repo.loggedIn(),
+            pinSet = repo.hasPin(),
+            watching = repo.store.remindEnabled,
+            scenes = repo.scenes(),
+            quick = repo.store.quickActions.split(",").filter { it.isNotEmpty() },
+            prep = repo.prep(),
+            history = repo.history(),
+            ptcOn = repo.store.ptcOn,
+            packKwh = repo.store.packKwh,
+            priceYuan = repo.store.priceYuan,
+            pollSec = repo.store.pollSec
+        )
+    )
+    val st = _st.asStateFlow()
+
+    init {
+        applyTheme(repo.store.themeMode, notify = false)
+    }
+
+    /** 0 跟随系统 / 1 白天 / 2 黑夜 */
+    fun setTheme(mode: Int) = applyTheme(mode, notify = true)
+
+    private fun applyTheme(mode: Int, notify: Boolean) {
+        val m = mode.coerceIn(0, 2)
+        repo.store.themeMode = m
+        val dark = resolveDark(getApplication(), m)
+        cn.imartin.leaplite.ui.D.apply(dark)
+        _st.update { it.copy(themeMode = m, dark = dark) }
+        if (notify) say(if (m == 2) "已切到黑夜" else if (m == 1) "已切到白天" else "跟随系统明暗")
+        cn.imartin.leaplite.svc.WidgetUpdate.push(getApplication())
+    }
+
+    fun clearMsg() {
+        _st.update { it.copy(msg = null, err = null) }
+    }
+
+    // ---------- 定时备车 ----------
+
+    fun addPrep(hh: Int, mm: Int, days: Set<Int>, temp: Int, heat: Int) {
+        if (days.isEmpty()) {
+            fail("至少选一天")
+            return
+        }
+        val list = repo.prep().toMutableList()
+        list.add(
+            Prep(
+                id = System.currentTimeMillis().toString(),
+                hh = hh.coerceIn(0, 23),
+                mm = mm.coerceIn(0, 59),
+                days = days.sorted().joinToString(","),
+                temp = temp,
+                heat = heat,
+                enabled = true
+            )
+        )
+        commitPrep(list, "备车计划已保存")
+    }
+
+    fun deletePrep(id: String) {
+        commitPrep(repo.prep().filterNot { it.id == id }, "备车计划已删除")
+    }
+
+    fun togglePrep(id: String, on: Boolean) {
+        val list = repo.prep().map { if (it.id == id) it.copy(enabled = on) else it }
+        val p = list.firstOrNull { it.id == id }
+        commitPrep(
+            list,
+            when {
+                p == null -> if (on) "备车已开" else "备车已关"
+                on -> "备车已开 · ${Prep.time(p)}（${Prep.daysText(p.days)}）"
+                else -> "备车已关 · ${Prep.time(p)}"
+            }
+        )
+    }
+
+    fun runPrepNow(id: String) {
+        val p = repo.prep().firstOrNull { it.id == id } ?: return
+        act("正在备车") { repo.runPrep(p) }
+    }
+
+    private fun commitPrep(list: List<Prep>, msg: String?) {
+        repo.savePrep(list)
+        PrepScheduler.reschedule(getApplication())
+        _st.update { it.copy(prep = list) }
+        if (msg != null) say(msg)
+    }
+
+    private fun say(text: String) {
+        _st.update { it.copy(msg = text, msgId = it.msgId + 1) }
+    }
+
+    private fun fail(text: String) {
+        _st.update { it.copy(err = text, msgId = it.msgId + 1) }
+    }
+
+    fun boot() {
+        _st.update {
+            it.copy(
+                loggedIn = repo.loggedIn(),
+                pinSet = repo.hasPin(),
+                watching = repo.store.remindEnabled,
+                scenes = repo.scenes(),
+                quick = repo.store.quickActions.split(",").filter { q -> q.isNotEmpty() },
+                prep = repo.prep(),
+                sceneLogs = repo.sceneLogs(),
+                history = repo.history(),
+                ledger = Ledger.months(getApplication(), repo.vin()),
+                ledgerYear = Ledger.year(getApplication(), repo.vin()),
+                ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
+                sessions = Ledger.sessions(getApplication(), repo.vin()),
+                packKwh = repo.store.packKwh,
+                priceYuan = repo.store.priceYuan,
+                pollSec = repo.store.pollSec
+            )
+        }
+        if (repo.loggedIn()) {
+            refresh()
+            loadVehicles()
+        }
+    }
+
+    fun refresh(spinner: Boolean = true) {
+        if (!repo.loggedIn()) return
+        if (_st.value.busy) {
+            if (spinner) say("上一条指令还在路上，稍等一下")
+            return
+        }
+        if (spinner && _st.value.loading) {
+            say("正在读取车况，稍等一下")
+            return
+        }
+        viewModelScope.launch {
+            if (spinner) _st.update { it.copy(loading = true) }
+            loadState()
+            if (spinner) _st.update { it.copy(loading = false) }
+        }
+    }
+
+    /** 真读一次车况并落库、落缓存；返回这次读到的状态，供指令核对用。 */
+    private suspend fun loadState(): CarState? {
+        val out = runCatching { repo.state() }
+        out.onSuccess { s ->
+            // 每次读到车况就写一条当天快照，月度账本靠它算里程与充电量
+            Ledger.record(getApplication(), repo.vin(), s.odometer, s.soc, s.charging, s.chargeKw)
+            // 预热开关=车端真实加热状态；加热停了，上次"关不掉"的记录也跟着清掉
+            val heating = s.batteryHeat || (s.ptcKw ?: 0.0) > 0
+            if (repo.store.ptcOn != heating) repo.store.ptcOn = heating
+            _st.update {
+                it.copy(
+                    state = s,
+                    updatedAt = System.currentTimeMillis(),
+                    loggedIn = true,
+                    ptcOn = heating,
+                    ptcOffTried = heating && it.ptcOffTried,
+                    history = repo.history(),
+                    ledger = Ledger.months(getApplication(), repo.vin()),
+                    ledgerYear = Ledger.year(getApplication(), repo.vin()),
+                    ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
+                    sessions = Ledger.sessions(getApplication(), repo.vin())
+                )
+            }
+        }
+        out.onFailure { e -> _st.update { it.copy(err = e.message ?: "读取失败") } }
+        return out.getOrNull()
+    }
+
+    /** 回到前台时用：车况比 maxAgeMs 旧才去读，避免每次切回都打云端。 */
+    fun refreshIfStale(maxAgeMs: Long = 45_000) {
+        if (!repo.loggedIn()) return
+        val at = _st.value.updatedAt
+        if (at == 0L || System.currentTimeMillis() - at > maxAgeMs) refresh(false)
+    }
+
+    // ---------- 账本口径 / 值守间隔 ----------
+
+    /** 改电池容量：立刻按新容量重算账本，不用等下次刷新。 */
+    fun setPack(kwh: Double) {
+        val v = kwh.coerceIn(20.0, 120.0)
+        repo.store.packKwh = v
+        _st.update { it.copy(packKwh = v) }
+        reloadLedger()
+        say("电池容量按 ${v.toInt()} kWh 估算")
+    }
+
+    /** 改电价：只影响本机估算的电费。 */
+    fun setPrice(yuan: Double) {
+        val v = (Math.round(yuan * 100.0) / 100.0).coerceIn(0.1, 3.0)
+        repo.store.priceYuan = v
+        _st.update { it.copy(priceYuan = v) }
+        reloadLedger()
+        say("电费按 ${String.format(java.util.Locale.CHINA, "%.2f", v)} 元/度算")
+    }
+
+    /** 改值守轮询间隔：服务每轮都重读设置，下一轮就生效。 */
+    fun setPoll(sec: Int) {
+        val v = sec.coerceIn(30, 900)
+        repo.store.pollSec = v
+        _st.update { it.copy(pollSec = v) }
+        say(if (repo.store.remindEnabled) "值守间隔改成 $v 秒" else "值守没开，开了以后按 $v 秒轮询")
+    }
+
+    /** 进「自动化」页时重读场景触发记录：记录是后台服务写的，界面得重新拿。 */
+    fun reloadSceneLogs() {
+        _st.update { it.copy(sceneLogs = repo.sceneLogs()) }
+    }
+
+    private fun reloadLedger() {
+        _st.update {
+            it.copy(
+                ledger = Ledger.months(getApplication(), repo.vin()),
+                ledgerYear = Ledger.year(getApplication(), repo.vin()),
+                sessions = Ledger.sessions(getApplication(), repo.vin())
+            )
+        }
+    }
+
+    fun loadVehicles() {
+        viewModelScope.launch {
+            runCatching { repo.vehicles() }
+                .onSuccess { list -> _st.update { it.copy(vehicles = list, pinSet = repo.hasPin()) } }
+        }
+    }
+
+    fun pickVehicle(v: VehicleInfo) {
+        if (v.vin == repo.vin()) return
+        repo.useVehicle(v)
+        _st.update {
+            it.copy(
+                state = null, updatedAt = 0L, trend = null, photo = null,
+                ledger = Ledger.months(getApplication(), repo.vin()),
+                ledgerYear = Ledger.year(getApplication(), repo.vin()),
+                ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
+                sessions = Ledger.sessions(getApplication(), repo.vin())
+            )
+        }
+        say("已切换到 ${v.name}")
+        refresh()
+    }
+
+    /**
+     * 把本机账本导成 CSV，交给系统分享面板（存到文件、发微信/飞书都行）。
+     * 文件写在 cache/export，FileProvider 只把这一个目录临时授权出去。
+     */
+    fun exportLedger() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            runCatching {
+                val tag = cn.imartin.leaplite.data.CarModel.code(repo.s.carType, repo.s.carName)
+                val csv = Ledger.exportCsv(ctx, repo.vin(), tag)
+                val dir = java.io.File(ctx.cacheDir, "export").apply { mkdirs() }
+                val stamp = java.time.LocalDateTime.now()
+                    .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))
+                val f = java.io.File(dir, "轻驭账本-$tag-$stamp.csv")
+                f.outputStream().use { o ->
+                    // UTF-8 BOM：Excel 直接双击打开中文不乱码
+                    o.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
+                    o.write(csv.toByteArray(Charsets.UTF_8))
+                }
+                val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/csv"
+                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "轻驭账本 $tag")
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                ctx.startActivity(
+                    android.content.Intent.createChooser(send, "导出账本").apply {
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+                f.name
+            }.onSuccess { name -> say("已生成 $name") }
+                .onFailure { fail("导出失败：${it.message ?: "未知原因"}") }
+        }
+    }
+
+    /** 导入 CSV：合并进本机账本，已存在的不覆盖，导完刷新统计。 */
+    fun importLedger(text: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            runCatching { Ledger.importCsv(ctx, repo.vin(), text) }
+                .onSuccess { (days, snaps) ->
+                    _st.update {
+                        it.copy(
+                            ledger = Ledger.months(ctx, repo.vin()),
+                            ledgerYear = Ledger.year(ctx, repo.vin()),
+                            ledgerDays = Ledger.dayCount(ctx, repo.vin()),
+                            sessions = Ledger.sessions(ctx, repo.vin())
+                        )
+                    }
+                    say(
+                        if (days == 0 && snaps == 0) "这个文件里的记录本机都有了，没重复写入"
+                        else "已导入 $days 天快照、$snaps 条采样"
+                    )
+                }
+                .onFailure { fail("导入失败：${it.message ?: "文件格式不对"}") }
+        }
+    }
+
+    /** 给界面用的轻提示（导入前读文件失败之类） */
+    fun note(text: String) = say(text)
+
+    fun sendSms(phone: String) {
+        viewModelScope.launch {
+            _st.update { it.copy(loading = true) }
+            runCatching { repo.sendSms(phone) }
+                .onSuccess { say(it) }
+                .onFailure { fail(it.message ?: "发送失败") }
+            _st.update { it.copy(loading = false) }
+        }
+    }
+
+    fun login(phone: String, code: String) {
+        viewModelScope.launch {
+            _st.update { it.copy(loading = true) }
+            runCatching { repo.login(phone, code) }
+                .onSuccess {
+                    _st.update { s -> s.copy(loggedIn = true, pinSet = repo.hasPin()) }
+                    say("登录成功")
+                    refresh()
+                    loadVehicles()
+                }
+                .onFailure { fail(it.message ?: "登录失败") }
+            _st.update { it.copy(loading = false) }
+        }
+    }
+
+    fun logout() {
+        repo.logout()
+        _st.value = Ui(loggedIn = false)
+    }
+
+    fun setPin(pin: String) {
+        repo.setPin(pin)
+        _st.update { it.copy(pinSet = true) }
+        say("操作密码已保存")
+    }
+
+    /**
+     * 发一条指令并回收结果。
+     * 传了 verify 的，会在 3.5 秒后再读一次车况核对：云端受理了但车没动，就明确说"还没变化"，
+     * 不再让"已上锁"这种文案骗人。
+     */
+    private fun act(
+        label: String,
+        verify: (suspend (CarState) -> Boolean)? = null,
+        block: suspend () -> String? = { null }
+    ) {
+        // 点下去立刻亮「正在下发」，不等网络回来——所有车控点击都先有回应
+        _st.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            try {
+                _st.update { it.copy(loading = true) }
+                val out = runCatching { block() }
+                _st.update { it.copy(loading = false) }
+                out.onSuccess { extra -> say(extra ?: label) }
+                    .onFailure { fail(it.message ?: "操作失败") }
+                if (out.isFailure) {
+                    // 失败时也读一次，但不要再把错误条清掉
+                    loadState()
+                    return@launch
+                }
+                loadState()
+                // 云端车况有延迟：指令下发后 3.5s 再读一次，开关和状态条跟真车对齐
+                delay(3500)
+                loadState()
+                if (verify == null) return@launch
+                // 车端动作本来就要几秒（关窗、抬尾门），再给两次机会才判定没执行
+                for (attempt in 0 until 2) {
+                    val s1 = loadState()
+                    if (s1 != null && runCatching { verify.invoke(s1) }.getOrDefault(true)) return@launch
+                    if (attempt == 0) delay(2500)
+                }
+                fail("$label：云端受理了，但车端状态没变，可能没执行，过一会儿下拉再刷一次")
+            } finally {
+                _st.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    // ---------- 车门 / 车身 ----------
+    fun lock() = act("已上锁", { s -> s.locked == true }) {
+        repo.cmd(110, mapOf("value" to "lock"), "已上锁")
+    }
+
+    fun unlock() = act("已解锁", { s -> s.locked == false }) {
+        repo.cmd(110, mapOf("value" to "unlock"), "已解锁")
+    }
+
+    /** 一次收尾：先锁车再关窗，串行下发，只有一条结果。 */
+    fun lockAndCloseWindows() = act(
+        "已上锁 · 车窗已全关",
+        { s -> s.locked == true && s.windowsOpen == 0 }
+    ) {
+        repo.cmd(110, mapOf("value" to "lock"), "已上锁")
+        repo.cmd(230, mapOf("value" to "0"), "车窗已全关")
+        "已上锁 · 车窗已全关"
+    }
+
+    fun trunk(on: Boolean) =
+        act(if (on) "后备箱已打开" else "后备箱已关闭", { s -> s.trunkOpen == on }) {
+            repo.cmd(130, mapOf("value" to if (on) "true" else "false"), if (on) "后备箱已打开" else "后备箱已关闭")
+        }
+
+    fun findCar() = act("已鸣笛寻车") { repo.cmd(120, mapOf("value" to "true"), "已鸣笛寻车") }
+
+    fun windows(v: String) {
+        val name = when (v) {
+            "0" -> "车窗已全关"
+            "2" -> "车窗已微开"
+            "5" -> "车窗已半开"
+            else -> "车窗已全开"
+        }
+        act(name, { s -> if (v == "0") s.windowsOpen == 0 else s.windowsOpen > 0 }) {
+            repo.cmd(230, mapOf("value" to v), name)
+        }
+    }
+
+    fun sunshade(on: Boolean) =
+        act(if (on) "遮阳帘已打开" else "遮阳帘已关闭") {
+            repo.cmd(240, mapOf("value" to if (on) "10" else "0"), if (on) "遮阳帘已打开" else "遮阳帘已关闭")
+        }
+
+    // ---------- 空调 ----------
+    fun acOff() = act("空调已关闭") {
+        repo.cmd(
+            170,
+            linkedMapOf(
+                "circle" to "out", "mode" to "nohotcold", "operate" to "off", "position" to "all",
+                "temperature" to "26", "windlevel" to 4, "wshld" to "1"
+            ),
+            "空调已关闭"
+        )
+    }
+
+    fun acOn(temp: Int, fan: Int, mode: String = "wind", circle: String = "out", auto: Boolean = false) =
+        act("空调已开启") {
+            repo.cmd(
+                170,
+                linkedMapOf(
+                    "circle" to circle,
+                    "mode" to mode,
+                    "operate" to if (auto) "auto" else "manual",
+                    "position" to "all",
+                    "temperature" to temp.toString(),
+                    "windlevel" to fan,
+                    "wshld" to "0"
+                ),
+                "空调已开启 $temp℃"
+            )
+        }
+
+    fun acPreset(kind: String) {        val body = when (kind) {
+            "cool" -> linkedMapOf<String, Any?>(
+                "circle" to "in", "mode" to "cold", "operate" to "manual", "position" to "all",
+                "temperature" to "18", "windlevel" to 7, "wshld" to "1"
+            )
+            "heat" -> linkedMapOf<String, Any?>(
+                "circle" to "in", "mode" to "hot", "operate" to "manual", "position" to "all",
+                "temperature" to "32", "windlevel" to 7, "wshld" to "1"
+            )
+            "odor" -> linkedMapOf<String, Any?>(
+                "circle" to "out", "mode" to "nohotcold", "operate" to "manual", "position" to "all",
+                "temperature" to "24", "windlevel" to 4, "wshld" to "1"
+            )
+            else -> linkedMapOf<String, Any?>(
+                "circle" to "in", "mode" to "nohotcold", "operate" to "auto", "position" to "all",
+                "temperature" to "24", "windlevel" to 7, "wshld" to "2"
+            )
+        }
+        val name = when (kind) {
+            "cool" -> "极速降温"
+            "heat" -> "极速升温"
+            "odor" -> "快速除味"
+            else -> "前挡除霜"
+        }
+        act(name) { repo.cmd(170, body, "$name 已下发") }
+    }
+
+    /** 前挡除霜开关：开走 170 除霜预设（wshld=2），关则同一路指令把 wshld 归 0。 */
+    fun defrost(on: Boolean) = act(if (on) "前挡除霜已开" else "前挡除霜已关") {
+        val body = linkedMapOf<String, Any?>(
+            "circle" to "in",
+            "mode" to "nohotcold",
+            "operate" to if (on) "auto" else "manual",
+            "position" to "all",
+            "temperature" to "24",
+            "windlevel" to if (on) 7 else 3,
+            "wshld" to if (on) "2" else "0"
+        )
+        repo.cmd(170, body, if (on) "前挡除霜已开" else "前挡除霜已关")
+    }
+
+    // ---------- 舒适 ----------
+    fun seat(pos: String, level: Int, heat: Boolean) {
+        val name = (if (heat) "座椅加热" else "座椅通风") + (if (level == 0) "已关" else " 第 $level 档")
+        act(name) {
+            repo.cmd(
+                if (heat) 301 else 370,
+                linkedMapOf("position" to pos, "level" to level.toString()),
+                name
+            )
+        }
+    }
+
+    fun steeringHeat(on: Boolean) =
+        act(if (on) "方向盘加热已开" else "方向盘加热已关") {
+            repo.cmd(320, mapOf("level" to if (on) "2" else "1"), if (on) "方向盘加热已开" else "方向盘加热已关")
+        }
+
+    fun mirrorHeat(on: Boolean) =
+        act(if (on) "后视镜加热已开" else "后视镜加热已关") {
+            repo.cmd(440, mapOf("value" to if (on) "2" else "1"), if (on) "后视镜加热已开" else "后视镜加热已关")
+        }
+
+    // ---------- 安全 / 充电 ----------
+    fun sentry(on: Boolean) =
+        act(if (on) "哨兵模式已开启" else "哨兵模式已关闭", { s -> s.sentry == on }) {
+            repo.cmd(400, mapOf("value" to if (on) "on" else "off"), if (on) "哨兵模式已开启" else "哨兵模式已关闭")
+        }
+
+    fun chargeSwitch(on: Boolean) =
+        act(if (on) "已开始充电" else "已停止充电", { s -> s.charging == on }) {
+            repo.cmd(193, mapOf("value" to if (on) "start" else "stop"), if (on) "已开始充电" else "已停止充电")
+        }
+
+    /** 空调开着时改温度/风量/模式：静默下发，不刷屏、不弹 loading，失败才报错。 */
+    fun acLive(temp: Int, fan: Int, mode: String, circle: String, auto: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                repo.cmd(
+                    170,
+                    linkedMapOf(
+                        "circle" to circle,
+                        "mode" to mode,
+                        "operate" to if (auto) "auto" else "manual",
+                        "position" to "all",
+                        "temperature" to temp.toString(),
+                        "windlevel" to fan,
+                        "wshld" to "0"
+                    ),
+                    "空调"
+                )
+            }.onFailure { fail("空调没调成功：${it.message}") }
+            refresh(false)
+        }
+    }
+
+    fun ptc(on: Boolean) {
+        repo.store.ptcOn = on
+        // 关闭时先记下"我按的是关"，等下刷新如果车端还在加热，界面要提这句
+        _st.update { it.copy(ptcOn = on, ptcOffTried = !on) }
+        act(if (on) "电池预热已开" else "电池预热已关") {
+            repo.cmd(160, mapOf("value" to if (on) "ptcon" else "ptcoff"), if (on) "电池预热已开" else "电池预热已关")
+        }
+    }
+
+    fun healthy(on: Boolean) = act("健康充电") { repo.healthy(on) }
+
+    fun loadPlan(announce: Boolean = true) {
+        if (_st.value.planBusy) {
+            if (announce) say("正在读取充电计划，稍等一下")
+            return
+        }
+        viewModelScope.launch {
+            _st.update { it.copy(planBusy = true) }
+            val out = runCatching { repo.plan() }
+            _st.update { it.copy(planBusy = false) }
+            out.onSuccess { p ->
+                _st.update { it.copy(plan = p) }
+                if (announce) say("充电计划已读取 · 上限 " + p.percent + "%")
+            }.onFailure { e -> fail(e.message ?: "读取充电计划失败") }
+        }
+    }
+
+    fun setSoc(percent: Int) = act("充电上限已设为 $percent%") {
+        repo.setPlan(percent = percent).also { loadPlan(announce = false) }
+    }
+
+    fun setPlan(enable: Boolean) =
+        act(if (enable) "预约充电已开" else "预约充电已关") {
+            repo.setPlan(enable = enable).also { loadPlan(announce = false) }
+        }
+
+    fun setPlanWindow(begin: String, end: String) =
+        act("预约时段 $begin – $end") {
+            repo.setPlan(begin = begin, end = end).also { loadPlan(announce = false) }
+        }
+
+    fun loadTrend(announce: Boolean = true) {
+        if (_st.value.trendBusy) {
+            if (announce) say("正在读取记录，稍等一下")
+            return
+        }
+        viewModelScope.launch {
+            _st.update { it.copy(trendBusy = true) }
+            val out = runCatching { repo.trend() }
+            _st.update { it.copy(trendBusy = false) }
+            out.onSuccess { t ->
+                _st.update { it.copy(trend = t) }
+                if (announce) say("记录已更新 · 总里程 ${t.totalMileage} km")
+            }.onFailure { e -> fail(e.message ?: "读取记录失败") }
+        }
+    }
+
+    fun loadPhoto() {
+        viewModelScope.launch {
+            _st.update { it.copy(loading = true) }
+            runCatching { repo.parkingPhoto() }
+                .onSuccess { b ->
+                    _st.update { it.copy(photo = b) }
+                    // 返回空表示车里这次没上报，得说一句，不然点完像没反应
+                    say(if (b == null || b.isEmpty()) "车里这次没上报驻车照片" else "驻车照片已更新")
+                }
+                .onFailure { e -> fail(e.message ?: "读取驻车照片失败") }
+            _st.update { it.copy(loading = false) }
+        }
+    }
+
+    fun setWatching(on: Boolean) {
+        val ctx = getApplication<Application>()
+        // 系统接了才落开关；被拦了就把开关拨回去并说清楚，不留假亮着的开关
+        val ok = runCatching {
+            if (on) cn.imartin.leaplite.svc.WatchService.start(ctx)
+            else { cn.imartin.leaplite.svc.WatchService.stop(ctx); true }
+        }.getOrDefault(false)
+        if (!ok) {
+            if (on) runCatching { cn.imartin.leaplite.svc.WatchService.stop(ctx) }
+            fail("离车值守没开起来：系统拦了后台服务，检查一下通知权限和电池优化")
+            _st.update { it.copy(watching = repo.store.remindEnabled) }
+            return
+        }
+        repo.store.remindEnabled = on
+        _st.update { it.copy(watching = on) }
+        say(if (on) "离车值守已开，后台每 ${repo.store.pollSec} 秒看一次" else "离车值守已关")
+    }
+
+    fun setRemindFlag(name: String, on: Boolean) {
+        when (name) {
+            "lock" -> repo.store.remindLock = on
+            "window" -> repo.store.remindWindow = on
+            "trunk" -> repo.store.remindTrunk = on
+            "tire" -> repo.store.remindTire = on
+            "soc" -> repo.store.remindSoc = on
+            "charge" -> repo.store.remindCharge = on
+        }
+        val label = when (name) {
+            "lock" -> "没锁车提醒"
+            "window" -> "车窗没关提醒"
+            "trunk" -> "后备箱没关提醒"
+            "tire" -> "胎压异常提醒"
+            "soc" -> "低电提醒"
+            else -> "充电状态提醒"
+        }
+        say(
+            if (on) "已开 · $label"
+            else "已关 · $label"
+        )
+    }
+
+    fun remindFlags(): Map<String, Boolean> = mapOf(
+        "lock" to repo.store.remindLock,
+        "window" to repo.store.remindWindow,
+        "trunk" to repo.store.remindTrunk,
+        "tire" to repo.store.remindTire,
+        "soc" to repo.store.remindSoc,
+        "charge" to repo.store.remindCharge
+    )
+
+    // ---------- 位置场景 ----------
+
+    fun addScene(name: String, radius: Int, action: String) {
+        val lat = _st.value.state?.lat
+        val lon = _st.value.state?.lon
+        if (lat == null || lon == null) {
+            fail("车辆还没上报坐标，先刷新一次车况")
+            return
+        }
+        val list = repo.scenes().toMutableList()
+        list.add(
+            Scene(
+                id = System.currentTimeMillis().toString(),
+                name = name.ifBlank { "场景 ${list.size + 1}" },
+                lat = lat,
+                lon = lon,
+                radius = radius,
+                action = action,
+                enabled = true,
+                lastInside = true
+            )
+        )
+        repo.saveScenes(list)
+        _st.update { it.copy(scenes = list) }
+        say("场景已创建，进驻 ${radius} 米内触发")
+    }
+
+    fun deleteScene(id: String) {
+        val list = repo.scenes().filterNot { it.id == id }
+        repo.saveScenes(list)
+        _st.update { it.copy(scenes = list) }
+        say("场景已删除")
+    }
+
+    fun toggleScene(id: String, on: Boolean) {
+        val list = repo.scenes().map { if (it.id == id) it.copy(enabled = on) else it }
+        val sc = list.firstOrNull { it.id == id }
+        repo.saveScenes(list)
+        _st.update { it.copy(scenes = list) }
+        say(
+            when {
+                sc == null -> "场景开关已改"
+                on -> "「${sc.name}」已开，进场 ${sc.radius} 米内生效"
+                else -> "「${sc.name}」已关"
+            }
+        )
+    }
+
+    fun updateScene(id: String, action: String, radius: Int) {
+        val list = repo.scenes().map {
+            if (it.id == id) it.copy(action = action, radius = radius) else it
+        }
+        repo.saveScenes(list)
+        _st.update { it.copy(scenes = list) }
+        say("场景已保存 · 进场 $radius 米触发")
+    }
+
+    // ---------- 首页快捷按钮 ----------
+
+    fun setQuick(index: Int, id: String) {
+        val cur = _st.value.quick.toMutableList()
+        while (cur.size <= index) cur.add("find")
+        cur[index] = id
+        repo.store.quickActions = cur.joinToString(",")
+        _st.update { it.copy(quick = cur) }
+        say("第 ${index + 1} 个快捷按钮已换")
+    }
+}
+
+
