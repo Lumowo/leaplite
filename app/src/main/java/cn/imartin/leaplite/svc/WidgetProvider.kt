@@ -15,6 +15,7 @@ import cn.imartin.leaplite.ui.resolveDark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -47,6 +48,9 @@ class WidgetProvider : AppWidgetProvider() {
 
         private val ALL = listOf(A_LOCK, A_UNLOCK, A_FIND, A_WIN, A_TRUNK, A_REFRESH)
 
+        /** 回执照显示多久：过了这段时间那行字退回更新时间 */
+        private const val MSG_MS = 10_000L
+
         fun render(ctx: Context, mgr: AppWidgetManager, id: Int) {
             val repo = Repo.get(ctx)
             val store = repo.store
@@ -66,10 +70,33 @@ class WidgetProvider : AppWidgetProvider() {
             if (store.wWindows > 0) v.setImageViewResource(R.id.w_st_win, windowIcon(dark))
             v.setViewVisibility(R.id.w_st_bolt, if (store.wCharging) View.VISIBLE else View.GONE)
             if (store.wCharging) v.setImageViewResource(R.id.w_st_bolt, boltIcon(dark))
-            v.setTextViewText(
-                R.id.w_time,
-                if (store.wUpdated <= 0) "—" else SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(store.wUpdated))
-            )
+            // 时间是唯一的新鲜度线索：按过按钮先把回执顶上来，闲下来再显示车况是几点读的；
+            // 超过 1 小时不刷新就直说「N 小时前」，不能拿一个淡淡的 08:12 冒充现在
+            val now = System.currentTimeMillis()
+            val flash = store.wMsg.isNotEmpty() && now - store.wMsgAt < MSG_MS
+            val ink = if (dark) 0xFFA3A3AA.toInt() else 0xFF6C6C73.toInt()
+            val timeText: String
+            val timeColor: Int
+            when {
+                flash -> {
+                    timeText = store.wMsg
+                    timeColor = if (store.wMsgBad) 0xFFB3261E.toInt() else 0xFF0E7A5F.toInt()
+                }
+                store.wUpdated <= 0 -> {
+                    timeText = "—"
+                    timeColor = ink
+                }
+                now - store.wUpdated > 60 * 60_000L -> {
+                    timeText = "${(now - store.wUpdated) / 3_600_000L} 小时前"
+                    timeColor = 0xFFB4451F.toInt()
+                }
+                else -> {
+                    timeText = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(store.wUpdated))
+                    timeColor = ink
+                }
+            }
+            v.setTextViewText(R.id.w_time, timeText)
+            v.setTextColor(R.id.w_time, timeColor)
             v.setOnClickPendingIntent(R.id.w_lock, broadcast(ctx, A_LOCK, 11))
             v.setOnClickPendingIntent(R.id.w_unlock, broadcast(ctx, A_UNLOCK, 12))
             v.setOnClickPendingIntent(R.id.w_find, broadcast(ctx, A_FIND, 13))
@@ -122,20 +149,31 @@ class WidgetProvider : AppWidgetProvider() {
 
         private suspend fun run(ctx: Context, action: String) {
             val repo = Repo.get(ctx)
+            val store = repo.store
+            // 桌面上没法弹对话框，就把回执写到那行时间上：按下去先「发送中…」，成了写结果，败了写「没成功」
+            fun flash(text: String, bad: Boolean) {
+                store.wMsg = text
+                store.wMsgAt = System.currentTimeMillis()
+                store.wMsgBad = bad
+                WidgetUpdate.push(ctx)
+            }
             if (!repo.loggedIn() || !repo.hasPin()) {
+                flash("先登录", true)
                 Notifier.alert(ctx, "还不能车控", "先在 App 里登录并设置 4 位操作密码")
                 return
             }
+            flash("发送中…", false)
             try {
+                var done = ""
                 when (action) {
-                    A_LOCK -> repo.cmd(110, mapOf("value" to "lock"), "已上锁")
-                    A_UNLOCK -> repo.cmd(110, mapOf("value" to "unlock"), "已解锁")
-                    A_FIND -> repo.cmd(120, mapOf("value" to "true"), "已鸣笛寻车")
-                    A_WIN -> repo.cmd(230, mapOf("value" to "0"), "车窗已全关")
+                    A_LOCK -> done = repo.cmd(110, mapOf("value" to "lock"), "已上锁")
+                    A_UNLOCK -> done = repo.cmd(110, mapOf("value" to "unlock"), "已解锁")
+                    A_FIND -> done = repo.cmd(120, mapOf("value" to "true"), "已鸣笛寻车")
+                    A_WIN -> done = repo.cmd(230, mapOf("value" to "0"), "车窗已全关")
                     // 尾门按键做成开/关切换：车端开着就关，关着就开
                     A_TRUNK -> {
-                        val open = repo.store.wTrunk
-                        repo.cmd(
+                        val open = store.wTrunk
+                        done = repo.cmd(
                             130,
                             mapOf("value" to if (open) "false" else "true"),
                             if (open) "后备箱已关闭" else "后备箱已打开"
@@ -146,8 +184,10 @@ class WidgetProvider : AppWidgetProvider() {
                 }
                 // 指令成功了但桌面缓存还是旧的，顺手读一遍真车况再重画
                 if (action != A_REFRESH) runCatching { repo.state() }
+                flash(done.ifEmpty { "已刷新" }, false)
             } catch (e: Exception) {
                 // 小组件里弹不出对话框，失败必须落到通知，不能装作没点过
+                flash("没成功", true)
                 Notifier.alert(ctx, "车控没成功", e.message ?: "未知原因")
             }
         }
@@ -164,11 +204,17 @@ class WidgetProvider : AppWidgetProvider() {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                runCatching { run(context, action) }
+                run(context, action)
             } catch (e: Exception) {
-                // 小组件不能弹错误，失败时保留上次缓存
+                // 连 run 自己都挂了（取仓库、发通知都可能抛），也得留一句话，不能算点过
+                Notifier.alert(context, "小组件出错", e.message ?: "未知原因")
             } finally {
                 WidgetUpdate.push(context)
+                // 回执那行字会过期，隔一会儿再画一次，让它自己退回更新时间
+                CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+                    delay(MSG_MS + 1_000L)
+                    WidgetUpdate.push(context)
+                }
                 pending.finish()
             }
         }

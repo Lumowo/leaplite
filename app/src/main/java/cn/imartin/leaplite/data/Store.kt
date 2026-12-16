@@ -144,6 +144,19 @@ class Store(ctx: Context) {
         get() = sp.getLong("wUpdated", 0L)
         set(v) = sp.edit().putLong("wUpdated", v).apply()
 
+    /** 小组件按了按钮之后那行字的回执：发送中 / 已上锁 / 没成功，过一会儿自动退回更新时间 */
+    var wMsg: String
+        get() = sp.getString("wMsg", "") ?: ""
+        set(v) = sp.edit().putString("wMsg", v).apply()
+
+    var wMsgAt: Long
+        get() = sp.getLong("wMsgAt", 0L)
+        set(v) = sp.edit().putLong("wMsgAt", v).apply()
+
+    var wMsgBad: Boolean
+        get() = sp.getBoolean("wMsgBad", false)
+        set(v) = sp.edit().putBoolean("wMsgBad", v).apply()
+
     // ---- 场景与快捷按钮 ----
     var scenesJson: String
         get() = sp.getString("scenes", "[]") ?: "[]"
