@@ -59,6 +59,8 @@ data class Ui(
     val ledgerDays: Int = 0,
     /** 充电历史（本机快照合并出来的） */
     val sessions: List<cn.imartin.leaplite.data.ChargeSession> = emptyList(),
+    /** 本机逐日用电与温度（近 30 天，界面按 7 / 14 / 30 取尾部） */
+    val dailyLogs: List<cn.imartin.leaplite.data.DayLog> = emptyList(),
     /** 账本口径：电池容量（kWh） */
     val packKwh: Double = 70.0,
     /** 账本口径：电费单价（元/度） */
@@ -184,6 +186,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ledgerYear = Ledger.year(getApplication(), repo.vin()),
                 ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
                 sessions = Ledger.sessions(getApplication(), repo.vin()),
+                dailyLogs = Ledger.daily(getApplication(), repo.vin(), 30),
                 packKwh = repo.store.packKwh,
                 priceYuan = repo.store.priceYuan,
                 pollSec = repo.store.pollSec
@@ -217,7 +220,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val out = runCatching { repo.state() }
         out.onSuccess { s ->
             // 每次读到车况就写一条当天快照，月度账本靠它算里程与充电量
-            Ledger.record(getApplication(), repo.vin(), s.odometer, s.soc, s.charging, s.chargeKw)
+            Ledger.record(getApplication(), repo.vin(), s.odometer, s.soc, s.charging, s.chargeKw, s.batteryTemp, s.inTemp)
             // 预热开关=车端真实加热状态；加热停了，上次"关不掉"的记录也跟着清掉
             val heating = s.batteryHeat || (s.ptcKw ?: 0.0) > 0
             if (repo.store.ptcOn != heating) repo.store.ptcOn = heating
@@ -232,7 +235,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ledger = Ledger.months(getApplication(), repo.vin()),
                     ledgerYear = Ledger.year(getApplication(), repo.vin()),
                     ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
-                    sessions = Ledger.sessions(getApplication(), repo.vin())
+                    sessions = Ledger.sessions(getApplication(), repo.vin()),
+                    dailyLogs = Ledger.daily(getApplication(), repo.vin(), 30)
                 )
             }
         }
@@ -285,7 +289,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 ledger = Ledger.months(getApplication(), repo.vin()),
                 ledgerYear = Ledger.year(getApplication(), repo.vin()),
-                sessions = Ledger.sessions(getApplication(), repo.vin())
+                sessions = Ledger.sessions(getApplication(), repo.vin()),
+                dailyLogs = Ledger.daily(getApplication(), repo.vin(), 30)
             )
         }
     }
@@ -306,7 +311,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ledger = Ledger.months(getApplication(), repo.vin()),
                 ledgerYear = Ledger.year(getApplication(), repo.vin()),
                 ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
-                sessions = Ledger.sessions(getApplication(), repo.vin())
+                sessions = Ledger.sessions(getApplication(), repo.vin()),
+                dailyLogs = Ledger.daily(getApplication(), repo.vin(), 30)
             )
         }
         say("已切换到 ${v.name}")
@@ -361,7 +367,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             ledger = Ledger.months(ctx, repo.vin()),
                             ledgerYear = Ledger.year(ctx, repo.vin()),
                             ledgerDays = Ledger.dayCount(ctx, repo.vin()),
-                            sessions = Ledger.sessions(ctx, repo.vin())
+                            sessions = Ledger.sessions(ctx, repo.vin()),
+                            dailyLogs = Ledger.daily(ctx, repo.vin(), 30)
                         )
                     }
                     say(
