@@ -177,10 +177,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- 操作记录 ----------
 
+    /** 已经提示过一次"写不进库"，避免每条操作都弹同一句话 */
+    private var opWarned = false
+
     /** ok：1 成功 / 0 失败 / 2 云端受理但车况没变（未确认） */
     private fun op(kind: String, label: String, ok: Int, detail: String? = null) {
-        Ledger.op(getApplication(), repo.vin(), kind, label, ok, detail)
+        val written = Ledger.op(getApplication(), repo.vin(), kind, label, ok, detail)
         _st.update { it.copy(ops = Ledger.ops(getApplication(), repo.vin(), 60)) }
+        // 写不进库只提示一次，别把同一句话糊满屏
+        if (!written && !opWarned) {
+            opWarned = true
+            fail("操作记录写不进本机数据库，记录页会一直是空的（可能存储空间不足）")
+        }
     }
 
     fun reloadOps() {

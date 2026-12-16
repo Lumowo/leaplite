@@ -135,6 +135,11 @@ class Store(ctx: Context) {
         get() = sp.getBoolean("wCharging", false)
         set(v) = sp.edit().putBoolean("wCharging", v).apply()
 
+    /** 充电功率（kW）：小于等于 0 就没在充，小组件不显示这一行 */
+    var wKw: Float
+        get() = sp.getFloat("wKw", 0f)
+        set(v) = sp.edit().putFloat("wKw", v).apply()
+
     /** 小组件后备箱按键要能开也能关，得记住车端上次报的尾门状态 */
     var wTrunk: Boolean
         get() = sp.getBoolean("wTrunk", false)

@@ -54,7 +54,13 @@ data class OpLog(
     val detail: String?
 )
 
-class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 3) {
+/**
+ * 库版本 4 的由来，别再往回调：
+ * 1.48 曾把版本提到 3（装过那一版的人库已经是 3），后来那版功能回退、代码回到 2，
+ * 但手机上的库不会跟着降级。于是 1.50 再写 3 时 old==3==new，onUpgrade 根本不跑，
+ * op 表永远建不出来，插入被 runCatching 吞掉 —— 记录页一直是空的。
+ */
+class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE day(vin TEXT NOT NULL, d TEXT NOT NULL, " +
@@ -75,8 +81,9 @@ class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 3) {
                     "soc REAL NOT NULL, charging INTEGER NOT NULL, kw REAL NOT NULL, PRIMARY KEY(vin, ts))"
             )
         }
-        if (old < 3) {
-            // 1.48：补操作记录表，之前没有记录可留，直接建空表
+        if (old < 4) {
+            // 操作记录表。用 IF NOT EXISTS：装过 1.48 的库已经是 3，旧 3 里没有这张表，
+            // 这一条是把它补上的唯一机会，重复执行也安全
             db.execSQL(OP_TABLE)
         }
     }
@@ -114,9 +121,10 @@ object Ledger {
      * 记一条操作。所有车控、设置、导入导出、登录都从这里落库，
      * 只留最近 2000 条，超了删最旧的（SQLite 里这点数据不到 1 MB）。
      */
-    fun op(ctx: Context, vin: String?, kind: String, label: String, ok: Int, detail: String? = null) {
-        if (vin.isNullOrEmpty() || label.isEmpty()) return
-        runCatching {
+    fun op(ctx: Context, vin: String?, kind: String, label: String, ok: Int, detail: String? = null): Boolean {
+        if (vin.isNullOrEmpty() || label.isEmpty()) return false
+        // 写失败要能被上层看见：以前整段吞在 runCatching 里，表没建、磁盘满都表现得像"记录了"
+        return runCatching {
             val d = db(ctx)
             d.execSQL(
                 "INSERT INTO op(vin,ts,kind,label,ok,detail) VALUES(?,?,?,?,?,?)",
@@ -127,7 +135,8 @@ object Ledger {
                     "(SELECT id FROM op WHERE vin=? ORDER BY id DESC LIMIT 2000)",
                 arrayOf(vin, vin)
             )
-        }
+            true
+        }.getOrDefault(false)
     }
 
     /** 最近的记录，新的在前。 */
@@ -150,6 +159,18 @@ object Ledger {
             }
         }
         return out
+    }
+
+    /** 本车一共存了多少条（不是页面显示的那 60 条）：用来确认"到底写进去没有" */
+    fun opCount(ctx: Context, vin: String?): Int {
+        if (vin.isNullOrEmpty()) return 0
+        var n = 0
+        runCatching {
+            db(ctx).rawQuery("SELECT COUNT(*) FROM op WHERE vin=?", arrayOf(vin)).use { c ->
+                if (c.moveToFirst()) n = c.getInt(0)
+            }
+        }
+        return n
     }
 
     fun clearOps(ctx: Context, vin: String?) {

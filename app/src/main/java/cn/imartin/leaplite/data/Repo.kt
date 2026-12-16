@@ -178,6 +178,7 @@ class Repo private constructor(ctx: Context) {
         store.wLocked = st.locked == true
         store.wWindows = st.windowsOpen
         store.wCharging = st.charging
+        store.wKw = st.chargeKw?.toFloat() ?: 0f
         store.wTrunk = st.trunkOpen
         store.wUpdated = System.currentTimeMillis()
         runCatching { WidgetUpdate.push(appCtx) }

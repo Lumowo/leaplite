@@ -142,7 +142,7 @@ app/src/main/java/cn/imartin/leaplite/
 
 ## 更新记录
 
-逐版改动见 [CHANGELOG.md](CHANGELOG.md)。当前版本 1.47（versionCode 48）。
+逐版改动见 [CHANGELOG.md](CHANGELOG.md)。当前版本 1.52（versionCode 53）。
 
 ## 许可
 

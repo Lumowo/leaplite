@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +58,38 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+
+/**
+ * 会自己走的"现在"。
+ *
+ * 页面里凡是要说"3 分钟前""数据 11:26 未刷新"的地方，以前都是在组合那一刻取一次
+ * `System.currentTimeMillis()`，人只要不动屏幕，这个值就停在打开页面那一刻：
+ * 摆一下午，界面还是"更新 11:26 · 未刷新"，看着像刚读过。
+ *
+ * 这里每 20 秒推一个新值，读到它的 composable 自己重组，相对时间才会走。
+ * 只在用得着的地方调用，页面销毁计时就停。
+ */
+@Composable
+fun rememberNow(periodMs: Long = 20_000L): Long {
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(periodMs)
+            value = System.currentTimeMillis()
+        }
+    }
+    return now
+}
+
+/**
+ * "多久以前"：一串时间只写到分钟就够，别让人拿 11:26 自己算。
+ * 首页、记录页、小组件说的是同一套话，读数才对得上。
+ */
+fun agoText(ms: Long): String = when {
+    ms < 60_000L -> "刚刚"
+    ms < 3_600_000L -> "${ms / 60_000L} 分钟前"
+    ms < 86_400_000L -> "${ms / 3_600_000L} 小时前"
+    else -> "${ms / 86_400_000L} 天前"
+}
 
 /**
  * 页面骨架：整页滚动 + 末尾留出悬浮胶囊的高度。

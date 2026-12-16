@@ -317,7 +317,7 @@ data class MiniSpec(val icon: Int, val value: String, val unit: String, val labe
 fun MiniStats(
     items: List<MiniSpec>,
     modifier: Modifier = Modifier,
-    tint: Color = D.ink2,
+    tint: Color = D.accent,
     onDark: Boolean = false
 ) {
     val valueColor = if (onDark) D.onStage else D.ink
@@ -343,7 +343,8 @@ fun MiniStats(
                         .clip(RoundedCornerShape(9.dp))
                         .background(if (onDark) D.onStage.copy(alpha = 0.10f) else D.accentSoft),
                     contentAlignment = Alignment.Center
-                ) { VIcon(m.icon, 15, if (onDark) D.accent else D.accent) }
+                // tint 以前传进来却没用，两边的颜色还是同一个值；现在真正生效：浅底按 tint，深底固定强调色
+                ) { VIcon(m.icon, 15, if (onDark) D.accent else tint) }
                 Spacer(Modifier.height(7.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
@@ -729,11 +730,14 @@ private fun CarTop(vals: List<Double?>) {
  * 数据新鲜度：车况超过 3 分钟没读到就显形。
  * 界面上大量"全部正常""已锁车"是绝对判断，旧数据必须自己说明自己是旧的，
  * 否则用户看到的是一个和两小时前一模一样的界面。刚读到新数据时什么都不画。
+ * now 由 rememberNow 推着走，页面停在那里，"已 N 分钟没刷新"也会自己往上涨。
  */
 @Composable
 fun StaleLine(updatedAt: Long, modifier: Modifier = Modifier, staleMs: Long = 3 * 60_000L) {
+    val now = rememberNow()
     if (updatedAt <= 0L) return
-    if (System.currentTimeMillis() - updatedAt <= staleMs) return
+    val age = now - updatedAt
+    if (age <= staleMs) return
     Row(
         modifier.fillMaxWidth().padding(top = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -746,7 +750,7 @@ fun StaleLine(updatedAt: Long, modifier: Modifier = Modifier, staleMs: Long = 3 
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            "数据 ${hhmm(updatedAt)} · 未刷新，可能不是当前状态",
+            "数据 ${hhmm(updatedAt)} · ${agoText(age)}没刷新，不是当前状态",
             style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
             color = D.warn
         )

@@ -108,7 +108,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
     val s = st.state
     val cur = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
     val model = modelOf(cur)
-    val now = System.currentTimeMillis()
+    val now = rememberNow()
     val stale = st.updatedAt > 0 && now - st.updatedAt > 3 * 60_000L
     val week = Sample.within(st.history, 7, now)
     val series = Sample.dailySoc(week, 7, now)
@@ -127,7 +127,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                         }
                         if (st.updatedAt > 0) {
                             // 超过 3 分钟没读到车况，就不能再拿"· 更新 11:26"糊过去
-                            if (stale) append(" · 数据 ${hhmm(st.updatedAt)} 未刷新")
+                            if (stale) append(" · 数据 ${hhmm(st.updatedAt)}，${agoText(now - st.updatedAt)}")
                             else append(" · 更新 ${hhmm(st.updatedAt)}")
                         }
                     },
@@ -257,7 +257,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             ) { if (s?.locked == true) vm.unlock() else vm.lock() }
             ActCard(
                 title = if (s?.acOn == true) "空调 ${n0(s.acTemp)}°" else "空调 已关",
-                sub = if (s?.acOn == true) "${modeName(s?.acMode)} · 风量 ${s?.fan ?: 0}" else "点击进入控制",
+                sub = if (s?.acOn == true) "${modeName(s.acMode)} · 风量 ${s.fan ?: 0}" else "点击进入控制",
                 icon = R.drawable.ic_v_wind,
                 modifier = Modifier.weight(1f)
             ) { go("climate") }
@@ -488,6 +488,33 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         ) { go(it) }
 
         Gap(10)
+        // 操作记录单独一页，入口放这儿：硬塞进网格会变成第七格，2×3 的排布就散了
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(D.card)
+                .border(1.dp, D.line, RoundedCornerShape(18.dp))
+                .pressable { go("ops") }
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            VIcon(R.drawable.ic_v_msg, 20, D.accent)
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text("操作记录", style = T.capM.copy(fontSize = 13.sp), color = D.ink)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    if (st.ops.isEmpty()) "车控、刷新、改设置都留一条底"
+                    else "最近 ${st.ops.size} 条 · 可查成败与原因",
+                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                    color = D.ink3
+                )
+            }
+            Text("›", style = T.capM.copy(fontSize = 16.sp), color = D.ink3)
+        }
+
+        Gap(10)
         VCard(pad = 13) {
             CardHead("车辆健康", if (t != null) "车龄 ${t.deliveryDays} 天" else null)
             VRow("总里程", R.drawable.ic_v_chart, first = true) {
@@ -610,13 +637,14 @@ fun LocationScreen(st: Ui, s: CarState?, onOpenMap: () -> Unit) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             VIcon(R.drawable.ic_v_home, 20, D.accent)
             Spacer(Modifier.width(9.dp))
-            Column {
-                Text("位置", style = T.h1.copy(fontSize = 19.sp), color = D.ink)
-                Spacer(Modifier.height(3.dp))
-                Text("GCJ-02，与高德、腾讯底图一致", style = T.micro.copy(fontSize = 11.sp), color = D.ink3)
-            }
+            // 标题已经在顶部返回条上写着，这里只补一句说明，不重复第二遍"位置"
+            Text(
+                "坐标来自车端上报 · GCJ-02，与高德、腾讯底图一致",
+                style = T.cap.copy(fontSize = 12.sp),
+                color = D.ink2
+            )
         }
-        Gap(14)
+        Gap(12)
         HeroCard(pad = 18) {
             Text("车辆坐标", style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.5.sp), color = D.ink3)
             Gap(8)

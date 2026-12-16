@@ -44,7 +44,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
     var end by remember { mutableStateOf(2) }
     val begins = listOf("22:00", "23:00", "00:00")
     val ends = listOf("06:00", "07:00", "08:00")
-    val now = System.currentTimeMillis()
+    val now = rememberNow()
     val week = Sample.within(st.history, 7, now)
     val series = Sample.dailySoc(week, 7, now)
 
@@ -62,7 +62,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         ptcPending = null
     }
 
-    Screen {
+    Screen(onRefresh = { vm.refresh(); vm.loadPlan() }, refreshing = st.loading || st.planBusy) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text("充电", style = T.h1.copy(fontSize = 19.sp), color = D.ink)
@@ -213,7 +213,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         if (s?.fuelPct != null) {
             Gap(10)
             VCard(pad = 12) {
-                val low = (s.fuelPct ?: 0.0) < 15
+                val low = s.fuelPct < 15
                 CardHead(
                     "油箱",
                     if (low) "建议加油" else "剩余 ${n0(s.fuelPct)}%",
@@ -475,13 +475,14 @@ fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             VIcon(R.drawable.ic_v_shield, 20, D.accent)
             Spacer(Modifier.width(9.dp))
-            Column {
-                Text("安全", style = T.h1.copy(fontSize = 19.sp), color = D.ink)
-                Spacer(Modifier.height(3.dp))
-                Text("停车监控和驻车照片要看账号权限", style = T.micro.copy(fontSize = 11.sp), color = D.ink3)
-            }
+            // 标题在顶部返回条上，这里只留一句说明，不再画一遍"安全"
+            Text(
+                "停车监控和驻车照片要看账号权限",
+                style = T.cap.copy(fontSize = 12.sp),
+                color = D.ink2
+            )
         }
-        Gap(14)
+        Gap(12)
 
         VCard(pad = 13) {
             CardHead("停车监控", if (s?.sentry == true) "已布防" else "未开启", accent = s?.sentry == true)

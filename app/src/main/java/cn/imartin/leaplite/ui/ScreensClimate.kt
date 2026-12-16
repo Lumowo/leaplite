@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.R
@@ -405,13 +404,14 @@ fun ComfortScreen(s: CarState?, vm: MainViewModel) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             VIcon(R.drawable.ic_v_seat, 20, D.accent)
             Spacer(Modifier.width(9.dp))
-            Column {
-                Text("座舱舒适", style = T.h1.copy(fontSize = 19.sp), color = D.ink)
-                Spacer(Modifier.height(3.dp))
-                Text("档位 0 为关闭，1 至 3 档递增", style = T.micro.copy(fontSize = 11.sp), color = D.ink3)
-            }
+            // 标题在顶部返回条上，这里只留一句用法说明，不再画一遍"座舱舒适"
+            Text(
+                "档位 0 为关闭，1 至 3 档递增",
+                style = T.cap.copy(fontSize = 12.sp),
+                color = D.ink2
+            )
         }
-        Gap(14)
+        Gap(12)
 
         SeatCard(
             title = "主驾",

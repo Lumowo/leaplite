@@ -77,6 +77,7 @@ import cn.imartin.leaplite.ui.HomeScreen
 import cn.imartin.leaplite.ui.LocationScreen
 import cn.imartin.leaplite.ui.LoginScreen
 import cn.imartin.leaplite.ui.MoreScreen
+import cn.imartin.leaplite.ui.OpsScreen
 import cn.imartin.leaplite.ui.RecordsScreen
 import cn.imartin.leaplite.ui.RemindScreen
 import cn.imartin.leaplite.ui.SafetyScreen
@@ -101,6 +102,7 @@ private val SUB_TITLES = mapOf(
     "remind" to "离车提醒",
     "automate" to "自动化",
     "diag" to "信号自检",
+    "ops" to "操作记录",
     "settings" to "设置"
 )
 
@@ -265,6 +267,7 @@ private fun Root(startRoute: String?) {
                         "remind" -> RemindScreen(st, vm)
                         "automate" -> AutomateScreen(st, vm)
                         "diag" -> DiagScreen(st.state, vm.repo)
+                        "ops" -> OpsScreen(st, vm)
                         "settings" -> SettingsScreen(st, vm, vm.repo) {
                             vm.setWatching(false)
                             vm.logout()

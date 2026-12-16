@@ -11,6 +11,7 @@ import android.widget.RemoteViews
 import cn.imartin.leaplite.MainActivity
 import cn.imartin.leaplite.R
 import cn.imartin.leaplite.data.Repo
+import cn.imartin.leaplite.ui.agoText
 import cn.imartin.leaplite.ui.resolveDark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,15 @@ class WidgetProvider : AppWidgetProvider() {
             )
             v.setTextViewText(R.id.w_car, carTag(repo))
             v.setTextViewText(R.id.w_soc, if (store.wSoc < 0) "--" else store.wSoc.toString())
+            // 电量掉到 20% 以下直接染警示色：桌面上扫一眼就知道该充了，不用读数字
+            v.setTextColor(
+                R.id.w_soc,
+                when {
+                    store.wSoc < 0 -> if (dark) 0xFFFFFFFF.toInt() else 0xFF111114.toInt()
+                    store.wSoc <= 20 -> 0xFFB4451F.toInt()
+                    else -> if (dark) 0xFFFFFFFF.toInt() else 0xFF111114.toInt()
+                }
+            )
             // 状态只用图标表达：门锁看形状（闭上/开上），车窗和充电只在有情况时出现
             v.setImageViewResource(
                 R.id.w_st_lock,
@@ -70,11 +80,13 @@ class WidgetProvider : AppWidgetProvider() {
             if (store.wWindows > 0) v.setImageViewResource(R.id.w_st_win, windowIcon(dark))
             v.setViewVisibility(R.id.w_st_bolt, if (store.wCharging) View.VISIBLE else View.GONE)
             if (store.wCharging) v.setImageViewResource(R.id.w_st_bolt, boltIcon(dark))
-            // 时间是唯一的新鲜度线索：按过按钮先把回执顶上来，闲下来再显示车况是几点读的；
-            // 超过 1 小时不刷新就直说「N 小时前」，不能拿一个淡淡的 08:12 冒充现在
+            // 时间那格是全件唯一的新鲜度线索，按用处排优先级：
+            // 刚按过按钮 → 回执；正在充电 → 当前功率；其余 → 多久以前读的车况。
+            // 以前只写 HH:mm，读到 11:26 的数据下午三点还写着 11:26，等于谎报新鲜。
             val now = System.currentTimeMillis()
             val flash = store.wMsg.isNotEmpty() && now - store.wMsgAt < MSG_MS
             val ink = if (dark) 0xFFA3A3AA.toInt() else 0xFF6C6C73.toInt()
+            val age = if (store.wUpdated > 0) now - store.wUpdated else -1L
             val timeText: String
             val timeColor: Int
             when {
@@ -82,17 +94,22 @@ class WidgetProvider : AppWidgetProvider() {
                     timeText = store.wMsg
                     timeColor = if (store.wMsgBad) 0xFFB3261E.toInt() else 0xFF0E7A5F.toInt()
                 }
+                store.wCharging && store.wKw > 0f -> {
+                    timeText = String.format(Locale.CHINA, "充电 %.1f kW", store.wKw)
+                    timeColor = 0xFF0E7A5F.toInt()
+                }
                 store.wUpdated <= 0 -> {
                     timeText = "—"
                     timeColor = ink
                 }
-                now - store.wUpdated > 60 * 60_000L -> {
-                    timeText = "${(now - store.wUpdated) / 3_600_000L} 小时前"
-                    timeColor = 0xFFB4451F.toInt()
-                }
-                else -> {
+                // 5 分钟内就报时刻，再早一律说"多久前"，一小时以上转警示色
+                age < 5 * 60_000L -> {
                     timeText = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(store.wUpdated))
                     timeColor = ink
+                }
+                else -> {
+                    timeText = agoText(age)
+                    timeColor = if (age >= 60 * 60_000L) 0xFFB4451F.toInt() else ink
                 }
             }
             v.setTextViewText(R.id.w_time, timeText)

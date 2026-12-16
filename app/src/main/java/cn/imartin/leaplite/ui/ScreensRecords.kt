@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +36,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.R
-import cn.imartin.leaplite.data.OpLog
 import cn.imartin.leaplite.data.Repo
 import cn.imartin.leaplite.data.Sample
 import cn.imartin.leaplite.vm.MainViewModel
@@ -47,7 +45,7 @@ import java.util.Locale
 @Composable
 fun RecordsScreen(st: Ui, vm: MainViewModel) {
     val t = st.trend
-    val now = System.currentTimeMillis()
+    val now = rememberNow()
     val week = Sample.within(st.history, 7, now)
     val days = Sample.dailyKm(week, 7, now)
     val km7 = days.sumOf { it.second.toDouble() }
@@ -58,7 +56,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
     val charges = Sample.chargeCount(week)
     val gain = week.zipWithNext().sumOf { (a, b) -> (b.soc - a.soc).coerceAtLeast(0) }
 
-    Screen {
+    Screen(onRefresh = { vm.loadTrend() }, refreshing = st.trendBusy) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text("记录", style = T.h1.copy(fontSize = 19.sp), color = D.ink)
@@ -127,10 +125,6 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                 XRow(series.map { it.first })
             }
         }
-        Gap(10)
-
-        // 操作记录紧跟电量主图：这是"我点过什么"的账，不该压到页面最底下
-        OpCard(st, vm)
         Gap(10)
 
         // 四格
@@ -291,13 +285,12 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             VIcon(R.drawable.ic_v_bell, 20, D.accent)
             Spacer(Modifier.width(9.dp))
+            // 标题在顶部返回条上，这里只说当前值守状态，不当第二遍标题
             Column(Modifier.weight(1f)) {
-                Text("离车提醒", style = T.h1.copy(fontSize = 19.sp), color = D.ink)
-                Spacer(Modifier.height(3.dp))
                 Text(
-                    if (st.watching) "值守中 · 通知栏常驻" else "未开启值守",
-                    style = T.micro.copy(fontSize = 11.sp),
-                    color = if (st.watching) D.accent else D.ink3
+                    if (st.watching) "值守中 · 通知栏常驻" else "未开启值守 · 开关在右侧",
+                    style = T.cap.copy(fontSize = 12.sp),
+                    color = if (st.watching) D.accent else D.ink2
                 )
             }
             PillToggle(checked = st.watching) { vm.setWatching(it) }
@@ -839,13 +832,14 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             VIcon(R.drawable.ic_v_chart, 20, D.accent)
             Spacer(Modifier.width(9.dp))
-            Column {
-                Text("数据自检", style = T.h1.copy(fontSize = 19.sp), color = D.ink)
-                Spacer(Modifier.height(3.dp))
-                Text("点一下把本车没有的数据标灰", style = T.micro.copy(fontSize = 11.sp), color = D.ink3)
-            }
+            // 标题在顶部返回条上，这里只留一句操作说明
+            Text(
+                "点一下把本车没有的数据标灰",
+                style = T.cap.copy(fontSize = 12.sp),
+                color = D.ink2
+            )
         }
-        Gap(14)
+        Gap(12)
         HeroCard(pad = 16) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("${raw.size}", style = T.numBig.copy(fontSize = 30.sp), color = D.onStage)
@@ -934,183 +928,4 @@ private fun MiniStep(text: String, enabled: Boolean, onClick: () -> Unit) {
     ) {
         Text(text, style = T.capM, color = if (enabled) D.ink else D.ink3)
     }
-}
-
-/** 一条记录落在哪一天：今天的只写时分，更早的带上月日，别让"08:12"骗人。 */
-private fun opTime(ts: Long): String {
-    val c = java.util.Calendar.getInstance().apply { timeInMillis = ts }
-    val n = java.util.Calendar.getInstance()
-    val hm = String.format(Locale.CHINA, "%02d:%02d", c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
-    val sameDay = c.get(java.util.Calendar.YEAR) == n.get(java.util.Calendar.YEAR) &&
-        c.get(java.util.Calendar.DAY_OF_YEAR) == n.get(java.util.Calendar.DAY_OF_YEAR)
-    return if (sameDay) hm
-    else String.format(Locale.CHINA, "%d/%d %s", c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH), hm)
-}
-
-private fun opKind(kind: String): String = when (kind) {
-    "cmd" -> "车控指令"
-    "read" -> "读取车况"
-    "setting" -> "设置"
-    "io" -> "账本导入导出"
-    "auth" -> "账号"
-    else -> kind
-}
-
-private fun opResult(ok: Int): Pair<Color, String> = when (ok) {
-    1 -> D.accent to "成功"
-    0 -> D.danger to "失败"
-    else -> D.warn to "未确认"
-}
-
-/**
- * 操作记录：这台 App 究竟替你做过什么，一条条留着。
- * 车控发出去就收不回来，事后能翻"那次我到底点没点、成没成"比什么都要紧；
- * 默认只翻失败和未确认的（成功记录太多，会把真正要看的淹掉），要全量再点一下。
- */
-@Composable
-private fun OpCard(st: Ui, vm: MainViewModel) {
-    val ctx = LocalContext.current
-    // 默认就把话全摆出来：1.50 之前默认「只看异常」，正常操作全被折叠，
-    // 点了一堆按钮进来只看到一句「没有失败或未确认的记录」，等于白记
-    var onlyBad by remember { mutableStateOf(false) }
-    var open by remember(onlyBad) { mutableStateOf(-1) }
-    var askClear by remember { mutableStateOf(false) }
-    val bad = st.ops.count { it.ok != 1 }
-    val rows = if (onlyBad) st.ops.filter { it.ok != 1 } else st.ops
-    // 进页面就重读一次：别让上一次会话留下的旧列表冒充这次
-    LaunchedEffect(Unit) { vm.reloadOps() }
-
-    VCard(pad = 14) {
-        CardHead(
-            "操作记录",
-            trailing = when {
-                st.ops.isEmpty() -> "暂无"
-                else -> "${st.ops.size} 条 · 最近 ${opTime(st.ops.first().ts)}"
-            },
-            accent = bad > 0
-        )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            OpChip("全部 ${st.ops.size}", !onlyBad) { onlyBad = false }
-            Spacer(Modifier.width(8.dp))
-            OpChip("只看异常 $bad", onlyBad) { onlyBad = true }
-            Spacer(Modifier.weight(1f))
-            if (st.ops.isNotEmpty()) {
-                Text(
-                    "清空",
-                    style = T.cap.copy(fontSize = 12.sp),
-                    color = D.ink2,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .pressable { askClear = true }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        if (rows.isEmpty()) {
-            Text(
-                if (st.ops.isEmpty()) "还没有记录。车控、刷新、改设置、登录都会在这里留一条。"
-                else "没有失败或未确认的记录，最近这些操作都成了。",
-                style = T.micro.copy(fontSize = 11.sp, letterSpacing = 0.sp),
-                color = D.ink3
-            )
-        } else {
-            rows.take(60).forEachIndexed { i, o ->
-                val expanded = open == i
-                val (tint, word) = opResult(o.ok)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .pressable { open = if (expanded) -1 else i }
-                        .padding(horizontal = 6.dp, vertical = 8.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            opTime(o.ts),
-                            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                            color = D.ink3,
-                            modifier = Modifier.width(50.dp)
-                        )
-                        Text(
-                            o.label,
-                            style = T.cap.copy(fontSize = 12.5.sp),
-                            color = D.ink,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            word,
-                            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                            color = tint,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(tint.copy(alpha = 0.12f))
-                                .padding(horizontal = 7.dp, vertical = 3.dp)
-                        )
-                    }
-                    if (expanded) {
-                        Spacer(Modifier.height(7.dp))
-                        Text(
-                            opKind(o.kind) + (if (o.detail.isNullOrBlank()) "" else " · ${o.detail}"),
-                            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                            color = D.ink2
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "复制这条",
-                            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                            color = D.accent,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(D.accentSoft)
-                                .pressable {
-                                    val line = "${opTime(o.ts)} ${opKind(o.kind)} ${o.label} $word" +
-                                        (if (o.detail.isNullOrBlank()) "" else "：${o.detail}")
-                                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                        as android.content.ClipboardManager
-                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("轻驭", line))
-                                    android.widget.Toast
-                                        .makeText(ctx, "已复制", android.widget.Toast.LENGTH_SHORT)
-                                        .show()
-                                }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-            }
-        }
-        Text(
-            "只存本机，失败和未确认的会一直留着；随月度账本一起导出 CSV。",
-            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-            color = D.ink3,
-            modifier = Modifier.padding(top = 6.dp)
-        )
-    }
-
-    if (askClear) {
-        ConfirmDialog(
-            title = "清空操作记录",
-            body = "只删本机这张表，车和云端都不受影响。清空后这段时间点过什么就再也查不到了。",
-            okText = "清空",
-            onOk = {
-                askClear = false
-                vm.clearOps()
-            },
-            onCancel = { askClear = false }
-        )
-    }
-}
-
-@Composable
-private fun OpChip(text: String, on: Boolean, tap: () -> Unit) {
-    Text(
-        text,
-        style = T.micro.copy(fontSize = 11.sp, letterSpacing = 0.sp),
-        color = if (on) Color.White else D.ink2,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(if (on) D.accent else D.line)
-            .pressable { tap() }
-            .padding(horizontal = 11.dp, vertical = 5.dp)
-    )
 }
