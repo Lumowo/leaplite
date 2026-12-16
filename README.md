@@ -39,6 +39,16 @@ leaplite.keyPassword=******
 对应环境变量：`LEAPLITE_STORE_FILE` / `LEAPLITE_STORE_PASSWORD` / `LEAPLITE_KEY_ALIAS` / `LEAPLITE_KEY_PASSWORD`。
 四项缺任意一项时仍可编译，只是 `release` 产出未签名包（`app-release-unsigned.apk`）。
 
+## 许可
+
+Copyright (C) 2026 Lumowo
+
+本项目以 **GNU General Public License v3.0** 发布，全文见 [LICENSE](LICENSE)。
+
+也就是说：你可以自由使用、修改、分发，甚至商用；但分发时必须同样以 GPL-3.0 开源（含修改后的源码），并保留版权声明与免责条款。软件按“现状”提供，不附带任何担保。
+
+> GPL 只覆盖本仓库的代码。零跑官方云接口、商标、车机固件等权利归零跑汽车所有，不在本许可范围内；使用前请自行确认符合官方用户协议。
+
 ## 1.47 - 清掉冗余代码、资源与目录
 
 功能没动一行，只做减法。清完重新全量编译通过（`assembleRelease`，versionCode 48 / 1.47）。
