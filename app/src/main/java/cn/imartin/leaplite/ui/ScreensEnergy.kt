@@ -166,7 +166,8 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     (s?.chargeConn ?: 0) in 1..4 -> "正在慢充"
                     else -> null
                 },
-                accent = (s?.ptcKw ?: 0.0) > 0
+                accent = (s?.ptcKw ?: 0.0) > 0,
+                note = "天冷、充满电、插着枪时电池会自己加热，下面「电池预热」开关也会跟着变开；真在没在加热，认「加热功率」有没有数字"
             )
             MiniStats(
                 listOf(
@@ -201,12 +202,6 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 ),
                 tint = D.ink3
             )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "天冷、充满电、插着枪的时候，电池会自己加热，这时下面「电池预热」的开关也会自己变成开。想看真在不在加热，认「加热功率」有没有数字。",
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                color = D.ink3
-            )
         }
 
         // 增程版才有油箱：纯电车不会回报油量，这一整块直接不出现
@@ -218,7 +213,8 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     "油箱",
                     if (low) "建议加油" else "剩余 ${n0(s.fuelPct)}%",
                     accent = low,
-                    icon = R.drawable.ic_v_fuel
+                    icon = R.drawable.ic_v_fuel,
+                    note = "只有能烧油发电的增程版有这块，纯电车不出；油电合计＝电还能跑 + 油还能跑"
                 )
                 MiniStats(
                     listOf(
@@ -227,12 +223,6 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                         MiniSpec(R.drawable.ic_v_battery, n0(s.totalRange), "km", "油电合计")
                     ),
                     tint = D.ink3
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "只有能烧油发电的增程车才有这几项，纯电车不出这块。油电合计＝电还能跑 + 油还能跑。",
-                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                    color = D.ink3
                 )
             }
         }
@@ -604,7 +594,3 @@ private fun dayOf(ts: Long): String = runCatching {
         .toLocalDate()
         .let { "${it.monthValue}/${it.dayOfMonth}" }
 }.getOrDefault("—")
-
-
-
-

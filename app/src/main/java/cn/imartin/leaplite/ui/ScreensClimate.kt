@@ -306,7 +306,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         if (st.prep.isNotEmpty()) {
             Gap(10)
             VCard(pad = 13) {
-                CardHead("出发前预冷", "定时备车")
+                CardHead("出发前备车", "定时开空调")
                 st.prep.take(1).forEach { p ->
                     VRow("${two(p.hh)}:${two(p.mm)} · ${p.temp}°", R.drawable.ic_v_clock, first = true) {
                         Text(
@@ -544,6 +544,3 @@ private fun SeatCard(
         }
     }
 }
-
-
-

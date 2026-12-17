@@ -67,7 +67,11 @@ class Repo private constructor(ctx: Context) {
      * 主动续期。null = 续上了（或本来不用续），否则是可读的失败原因。
      * 以前只在车端登录失败时顺手试一次，续不上也没人知道，界面继续拿旧车况冒充当前。
      */
-    suspend fun renewToken(): String? = withContext(Dispatchers.IO) {
+    /**
+     * 主动续期。null = 续上了（或本来不用续），否则是可读的失败原因。
+     * by 只用于记在本地：auto 前台自动 / manual 手动点 / watch 后台值守。
+     */
+    suspend fun renewToken(by: String = "auto"): String? = withContext(Dispatchers.IO) {
         if (!loggedIn()) return@withContext null
         val before = s.tokenAt
         val r = runCatching { api().refreshAccount() }
@@ -80,7 +84,11 @@ class Repo private constructor(ctx: Context) {
                     else -> msg(o).ifBlank { "云端拒绝续期（code $code）" }
                 }
             }
-        if (why == null) store.save(s)
+        if (why == null) {
+            store.save(s)
+            store.lastRenewAt = System.currentTimeMillis()
+            store.lastRenewBy = by
+        }
         why
     }
 

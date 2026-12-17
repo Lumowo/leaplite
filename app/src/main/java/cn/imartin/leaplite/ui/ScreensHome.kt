@@ -32,6 +32,7 @@ import cn.imartin.leaplite.data.Sample
 import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -101,7 +102,6 @@ fun runQuick(id: String, vm: MainViewModel, go: (String) -> Unit) {
         else -> go("climate")
     }
 }
-
 
 @Composable
 fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
@@ -195,6 +195,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
 
         // 四格指标
         VCard(pad = 12) {
+            CardHead("车况速览", "车窗 · 电池 · 车内 · 空调")
             MiniStats(
                 listOf(
                     MiniSpec(R.drawable.ic_v_window, "${s?.windowsOpen ?: 0}", "扇", "车窗开"),
@@ -283,8 +284,9 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         VCard(pad = 13) {
             CardHead(
                 "近 7 天电量",
-                if (series.size >= 2) "今日 ${socDelta(week)}" else "采样中",
-                accent = true
+                if (series.size >= 2) socToday(week, now) else "采样中",
+                accent = true,
+                note = "每天取最后一次读到的电量；只有刷新车况时才采一个点"
             )
             if (series.size < 2) {
                 Text(
@@ -301,7 +303,12 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
 
         // 车窗与遮阳帘（比官方快，保留）
         VCard(pad = 13) {
-            CardHead("车窗与遮阳帘", "全关", accent = true, onClick = { vm.windows("0") })
+            CardHead(
+                "车窗与遮阳帘",
+                if ((s?.windowsOpen ?: 0) > 0) "${s!!.windowsOpen} 扇开着" else "已全关",
+                accent = (s?.windowsOpen ?: 0) > 0,
+                note = "四扇窗一起动，点下面任一档位立即下发"
+            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WinChip("全关", Modifier.weight(1f)) { vm.windows("0") }
                 WinChip("微开", Modifier.weight(1f)) { vm.windows("2") }
@@ -348,13 +355,26 @@ private fun modeName(m: Int?): String = when (m) {
     else -> "自动"
 }
 
-private fun socDelta(week: List<Sample>): String {
-    if (week.size < 2) return "—"
-    val d = week.last().soc - week[week.size - 2].soc
+/**
+ * 今日电量变化：今天第一个采样点 → 最新一点。
+ * 原来拿"最后两个采样点"当今日变化，那两点可能只隔 15 分钟，写出来是"今日持平"，纯误导。
+ */
+private fun socToday(week: List<Sample>, now: Long): String {
+    val last = week.lastOrNull() ?: return "—"
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = now
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    val start = cal.timeInMillis
+    val first = week.firstOrNull { it.t >= start }
+    if (first == null || first.t >= last.t) return "现在 ${last.soc}%"
+    val d = last.soc - first.soc
     return when {
-        d > 0 -> "+$d%"
-        d < 0 -> "$d%"
-        else -> "持平"
+        d > 0 -> "今日 +$d%"
+        d < 0 -> "今日 $d%"
+        else -> "今日没变化"
     }
 }
 
@@ -516,7 +536,11 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
 
         Gap(10)
         VCard(pad = 13) {
-            CardHead("车辆健康", if (t != null) "车龄 ${t.deliveryDays} 天" else null)
+            CardHead(
+                "用车数据",
+                if (t != null) "车龄 ${t.deliveryDays} 天" else null,
+                note = "总里程、百公里电耗、电池温度、车窗"
+            )
             VRow("总里程", R.drawable.ic_v_chart, first = true) {
                 Text("${n0(s?.odometer ?: t?.totalMileage?.toDouble())} km", style = T.cap, color = D.ink2)
             }
@@ -699,10 +723,3 @@ fun LocationScreen(st: Ui, s: CarState?, onOpenMap: () -> Unit) {
         }
     }
 }
-
-
-
-
-
-
-

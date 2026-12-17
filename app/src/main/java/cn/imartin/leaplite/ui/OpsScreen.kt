@@ -103,7 +103,8 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
         ) { i -> onlyBad = i == 1 }
 
         Gap(10)
-        VCard(pad = 8) {
+        VCard(pad = 13) {
+            CardHead("记录明细", if (onlyBad) "只看异常 · ${rows.size} 条" else "${rows.size} 条")
             if (rows.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                     Text(
@@ -161,7 +162,7 @@ private fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .pressable { onTap() }
-            .padding(horizontal = 8.dp, vertical = 9.dp)
+            .padding(vertical = 9.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

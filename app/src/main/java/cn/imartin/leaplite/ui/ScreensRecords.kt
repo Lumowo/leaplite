@@ -129,6 +129,11 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
 
         // 四格
         VCard(pad = 12) {
+            CardHead(
+                "近 7 天数据",
+                "本机采样",
+                note = "里程靠总里程差值算，电耗与上周耗电来自云端周报，车龄按交付日算"
+            )
             MiniStats(
                 listOf(
                     MiniSpec(R.drawable.ic_v_chart, String.format(Locale.CHINA, "%.0f", km7), "km", "本机记录"),
@@ -156,7 +161,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         VCard(pad = 13) {
             CardHead(
                 "每日里程",
-                peak?.let { if (it.second > 0) "峰值 ${it.second.toInt()} km · ${it.first}" else "还没有里程" }
+                peak?.let { if (it.second > 0) "峰值 ${it.second.toInt()} km · ${dayName(it.first)}" else "还没有里程" }
             )
             BarsRow(days.map { it.second })
             XRow(days.map { it.first })
@@ -173,7 +178,11 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
 
         // 上周能耗拆分
         VCard(pad = 13) {
-            CardHead("上周能耗拆分", t?.rank?.let { r -> "超过 " + r.trimEnd('%') + "% 车主" } ?: "云端周报")
+            CardHead(
+                "上周能耗拆分",
+                t?.rank?.let { r -> "超过 " + r.trimEnd('%') + "% 车主" } ?: "云端周报",
+                note = "云端按驱动、空调、其他三块拆的，本机只能照搬"
+            )
             val driver = t?.driverEc ?: 0.0
             val ac = t?.acEc ?: 0.0
             val other = t?.otherEc ?: 0.0
@@ -253,6 +262,9 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         EmptyHint("逐条行程官方已按规定下线，云端取不到")
     }
 }
+
+/** 横轴标签转人话：一→周一，今→今天。副标题里直接甩一个「三」没人看得懂。 */
+private fun dayName(label: String): String = if (label == "今") "今天" else "周$label"
 
 @Composable
 private fun EnergyPart(label: String, icon: Int, value: Double, total: Double, first: Boolean = false) {
@@ -334,7 +346,7 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
 
         // 检查项目
         VCard(pad = 13) {
-            CardHead("检查项目", "${flags.count { it.value }} 项已开启")
+            CardHead("离车检查项", "${flags.count { it.value }} 项已开启")
             RemindRow("车门未锁", "解锁后一直没锁", R.drawable.ic_v_lock, flags["lock"] == true) { flip("lock", it) }
             RemindRow("车窗未关", "任一车窗未关到位", R.drawable.ic_v_window, flags["window"] == true) { flip("window", it) }
             RemindRow("后备箱未关", "尾门开着离车", R.drawable.ic_v_trunk, flags["trunk"] == true) { flip("trunk", it) }
@@ -363,7 +375,7 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
         Gap(10)
 
         VCard(pad = 13) {
-            CardHead("后台怎么跑的")
+            CardHead("判定与通知")
             Text(
                 "驻车且车速为 0 持续 90 秒后开始判定；门未锁、窗未关、后备箱开着任一条成立就推一条通知，恢复正常自动消失。",
                 style = T.cap,
@@ -632,9 +644,9 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
         Gap(10)
         VCard(pad = 14) {
             CardHead(
-                "账本口径",
-                "${st.packKwh.toInt()} kWh · ${String.format(Locale.CHINA, "%.2f", st.priceYuan)} 元/度",
-                icon = R.drawable.ic_v_bolt
+                "电池容量与电价",
+                icon = R.drawable.ic_v_battery,
+                note = "只影响本机账本：容量决定充了多少度，单价决定花多少钱。C10 是 69.9 kWh，家充约 0.5–0.6 元/度，快充 1.2–1.8 元/度"
             )
             VRow("电池容量", R.drawable.ic_v_battery, first = true) {
                 Text(
@@ -658,12 +670,6 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                 Spacer(Modifier.width(6.dp))
                 MiniStep("+", st.priceYuan < 3.0) { vm.setPrice(st.priceYuan + 0.05) }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "只影响本机账本的估算：容量决定「充了多少度」，单价决定「花了多少钱」。C10 是 69.9 kWh，家充常见 0.5–0.6 元/度，快充 1.2–1.8 元/度。改完账本立刻按新口径重算。",
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                color = D.ink3
-            )
         }
 
         Gap(10)
@@ -722,6 +728,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
             // 账号 token 约 6 小时，到点会自动续；续不上横幅会报，这里手动也能催一次
             VRow("登录有效期", R.drawable.ic_v_clock) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    rememberNow() // 每 20 秒推一次，让"约剩 N 分"自己走，不用退出重进
                     val left = vm.tokenLeftText()
                     Text(
                         left,
@@ -744,6 +751,14 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
+            }
+            // 上次续期落在哪一刻、谁触发的：自动续期以前不留痕，人只能靠"看起来还能用"猜
+            VRow("上次续期", R.drawable.ic_v_refresh) {
+                Text(
+                    vm.lastRenewText(),
+                    style = T.cap.copy(fontSize = 12.5.sp),
+                    color = if (repo.store.lastRenewAt > 0L) D.ink2 else D.ink3
+                )
             }
             Spacer(Modifier.height(12.dp))
             Btn("退出登录", primary = false) { onLogout() }
@@ -858,7 +873,8 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
             )
         }
         Gap(10)
-        VCard(pad = 8) {
+        VCard(pad = 13) {
+            CardHead("全部车况字段", "${raw.size} 项 · 点一下标灰")
             val keys = raw.keys.sortedBy { it.toIntOrNull() ?: 999999 }
             if (keys.isEmpty()) EmptyHint("还没有读到车况")
             keys.forEachIndexed { idx, k ->
@@ -872,7 +888,7 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
                             hidden = next
                             repo.store.hiddenSignals = next
                         }
-                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                        .padding(vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -899,21 +915,6 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
         EmptyHint("已命名 ${raw.keys.count { SIG.containsKey(it) }}/${raw.size} 项 · 标灰 ${hidden.size} 项")
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 /** 设置行里的小步进键：30dp 圆点，比 Kit 的 44dp StepButton 更适合塞进一行。 */
 @Composable

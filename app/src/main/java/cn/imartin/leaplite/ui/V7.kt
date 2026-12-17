@@ -142,42 +142,55 @@ fun CardHead(
     trailing: String? = null,
     accent: Boolean = false,
     onClick: (() -> Unit)? = null,
-    icon: Int? = null
+    icon: Int? = null,
+    /** 标题下那行小字：标题要短，说不清的补充放这儿，别塞进 trailing */
+    note: String? = null
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (icon != null) {
-            Box(
-                Modifier
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                if (D.isDark) Color(0x333ED598) else Color(0xFFDDEBE4),
-                                if (D.isDark) Color(0x1A3ED598) else Color(0xFFEAF3EE)
+    Column(Modifier.fillMaxWidth().padding(bottom = if (note == null) 11.dp else 7.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Box(
+                    Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    if (D.isDark) Color(0x333ED598) else Color(0xFFDDEBE4),
+                                    if (D.isDark) Color(0x1A3ED598) else Color(0xFFEAF3EE)
+                                )
                             )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) { VIcon(icon, 15, D.accent) }
-            Spacer(Modifier.width(9.dp))
-        }
-        FitText(
-            title,
-            style = T.capM.copy(letterSpacing = 0.2.sp),
-            color = D.ink,
-            modifier = Modifier.weight(1f)
-        )
-        if (trailing != null) {
-            Spacer(Modifier.width(6.dp))
+                        ),
+                    contentAlignment = Alignment.Center
+                ) { VIcon(icon, 15, D.accent) }
+                Spacer(Modifier.width(9.dp))
+            }
             FitText(
-                trailing,
-                style = T.cap,
-                color = if (accent) D.accent else D.ink3,
-                modifier = if (onClick != null) Modifier.pressable { onClick() } else Modifier
+                title,
+                style = T.capM.copy(letterSpacing = 0.2.sp),
+                color = D.ink,
+                modifier = Modifier.weight(1f)
+            )
+            if (trailing != null) {
+                Spacer(Modifier.width(6.dp))
+                FitText(
+                    trailing,
+                    style = T.cap,
+                    color = if (accent) D.accent else D.ink3,
+                    modifier = if (onClick != null) Modifier.pressable { onClick() } else Modifier
+                )
+            }
+        }
+        if (note != null) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                note,
+                style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.sp, lineHeight = 14.sp),
+                color = D.ink3,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
@@ -621,9 +634,6 @@ fun XRow(labels: List<String>, modifier: Modifier = Modifier) {
 
 /** 关闭态的灰环（空调环、电量环关闭时用）。 */
 val dimTrack: Color get() = if (D.isDark) Color(0x14FFFFFF) else Color(0x0F000000)
-
-
-
 
 /** 四轮胎压：左右两列数值 + 中间俯视车身图，轮子颜色跟着压力走。 */
 @Composable

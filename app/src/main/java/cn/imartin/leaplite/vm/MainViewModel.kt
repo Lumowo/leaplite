@@ -14,6 +14,7 @@ import cn.imartin.leaplite.data.TrendInfo
 import cn.imartin.leaplite.data.VehicleInfo
 import cn.imartin.leaplite.svc.PrepScheduler
 import cn.imartin.leaplite.svc.WidgetUpdate
+import cn.imartin.leaplite.ui.hhmm
 import cn.imartin.leaplite.ui.resolveDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -206,29 +207,56 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * token 到点就主动续一次。续不上必须让人当场看见——
      * 以前续期失败是哑的，界面照样显示上一次的车况，看着一切正常其实全是旧的。
+     *
+     * 续上了也得说：曾经的表现是「先弹一句登录已过期，随后又悄悄续上」，
+     * 人只记住失败，回头翻设置才发现早就好了。现在成功一样落提示 + 操作记录。
      */
-    private fun renew(force: Boolean, quiet: Boolean) {
+    private suspend fun renewWait(force: Boolean, by: String): Boolean {
         if (!_st.value.loggedIn) {
             if (force) fail("还没有登录，去登录页扫码登录")
-            return
+            return false
         }
-        if (!force && !repo.tokenDue()) return
-        viewModelScope.launch {
-            val why = repo.renewToken()
-            if (why == null) {
-                op("auth", "账号续期", 1, "有效期顺延 6 小时")
-                if (!quiet) say("登录已顺延，车控可以继续用")
-            } else {
-                fail("登录已过期：$why。车控和车况都可能读不到，去「更多 › 设置」点「续期」或重新登录")
-                op("auth", "账号续期", 0, why)
+        if (!force && !repo.tokenDue()) return true
+        val why = repo.renewToken(by)
+        if (why == null) {
+            val until = hhmm(repo.s.tokenAt + 6 * 60 * 60_000L)
+            val who = when (by) {
+                "manual" -> "已手动续期"
+                "watch" -> "后台值守已续期"
+                else -> "已自动续期"
             }
+            op("auth", "账号续期", 1, "$who，有效期到 $until")
+            // 续上了就把之前那条「登录已过期」的横幅收掉，别让旧错误压着新结果
+            _st.update { st ->
+                st.copy(
+                    err = if (st.err?.contains("登录已过期") == true) null else st.err,
+                    msg = "$who，有效期到 $until",
+                    msgId = st.msgId + 1
+                )
+            }
+            return true
         }
+        fail("登录已过期：$why。车控和车况都可能读不到，去「更多 › 设置」点「续期」或重新登录")
+        op("auth", "账号续期", 0, why)
+        return false
     }
 
-    fun renewIfDue() = renew(force = false, quiet = true)
-
     /** 设置页手动续期：不管到没到点都换一次，点了必须有回应 */
-    fun renewNow() = renew(force = true, quiet = false)
+    fun renewNow() {
+        viewModelScope.launch { renewWait(force = true, by = "manual") }
+    }
+
+    /** 上次续期是谁干的、什么时候：设置页直接读，不用再猜"到底续没续" */
+    fun lastRenewText(): String {
+        val at = repo.store.lastRenewAt
+        if (at <= 0L) return "还没有续期过"
+        val by = when (repo.store.lastRenewBy) {
+            "manual" -> "手动"
+            "watch" -> "后台值守"
+            else -> "自动"
+        }
+        return "${hhmm(at)} · $by"
+    }
 
     /** 设置页显示剩余有效期，-1 表示没登录 */
     fun tokenLeftText(): String {
@@ -264,14 +292,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         if (repo.loggedIn()) {
-            refresh()
-            loadVehicles()
-            renewIfDue()
+            // 后台值守在人没开 App 的时候续过，回来一句话都看不到，容易以为"到底续没续"
+            runCatching {
+                val at = repo.store.lastRenewAt
+                if (repo.store.lastRenewBy == "watch" && at > repo.store.renewSeenAt) {
+                    repo.store.renewSeenAt = at
+                    say("后台值守已自动续期（${hhmm(at)}），不用重新登录")
+                }
+            }
+            viewModelScope.launch {
+                // 先续期、再刷新。以前顺序反了：token 过期时先读车况，弹一句「登录已过期」，
+                // 紧接着又悄悄续上——人看到的是失败，实际上早就好了。
+                if (repo.tokenDue()) renewWait(force = false, by = "auto")
+                loadVehicles()
+                refresh()
+            }
             // 前台挂着的时候每 10 分钟看一眼：到点续，免得用到第 6 小时才发现被踢
             viewModelScope.launch {
                 while (true) {
                     delay(10 * 60_000L)
-                    renewIfDue()
+                    renewWait(force = false, by = "auto")
                 }
             }
         }
@@ -825,12 +865,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { b ->
                     _st.update { it.copy(photo = b) }
                     // 返回空表示车里这次没上报，得说一句，不然点完像没反应
-                    say(if (b == null || b.isEmpty()) "车里这次没上报驻车照片" else "驻车照片已更新")
+                    say(if (b.isEmpty()) "车里这次没上报驻车照片" else "驻车照片已更新")
                 }
                 .onFailure { e ->
-            fail(e.message ?: "读取驻车照片失败")
-            op("read", "读取驻车照片", 0, e.message)
-        }
+                    fail(e.message ?: "读取驻车照片失败")
+                    op("read", "读取驻车照片", 0, e.message)
+                }
             _st.update { it.copy(loading = false) }
         }
     }
@@ -961,5 +1001,3 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         op("setting", "首页快捷 ${index + 1} → $id", 1)
     }
 }
-
-

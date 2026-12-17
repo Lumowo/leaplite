@@ -110,9 +110,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        // 状态栏 / 手势条一律透明：不让系统在那条区域自己刷一层灰底
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        transparentBars()
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         // 主题必须在首帧之前定好，否则会先闪一下浅色
         runCatching {
@@ -121,6 +119,19 @@ class MainActivity : ComponentActivity() {
         }
         val startRoute = intent?.getStringExtra("route")
         setContent { ZoomRoot { Root(startRoute) } }
+    }
+
+    /**
+     * 状态栏 / 手势条一律透明：不让系统在那条区域自己刷一层灰底。
+     * Android 15 起系统强制边到边、底色本来透明，这两个 setter 已废弃且不再生效，
+     * 所以只在 35 以下显式设，避免调一个没用的废弃接口。
+     */
+    @Suppress("DEPRECATION")
+    private fun transparentBars() {
+        if (android.os.Build.VERSION.SDK_INT < 35) {
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        }
     }
 
     private fun normalizeMode(mode: Int) =
@@ -425,5 +436,3 @@ private fun BottomBar(current: String, modifier: Modifier = Modifier, onSelect: 
         }
     }
 }
-
-

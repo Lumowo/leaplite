@@ -114,7 +114,29 @@ class Store(ctx: Context) {
         get() = sp.getBoolean("ptcOn", false)
         set(v) = sp.edit().putBoolean("ptcOn", v).apply()
 
+    // ---- 账号续期记录 ----
+
+    /**
+     * 上次续期的时间与来源：auto（前台自动）/ manual（设置页手动点）/ watch（后台值守）。
+     *
+     * 以前续完不留痕：人只看到「登录已过期」，打开设置才发现早就顺延了，
+     * 分不清到底续没续、什么时候续的。这里把结果落成一条可查的事实。
+     */
+    var lastRenewAt: Long
+        get() = sp.getLong("lastRenewAt", 0L)
+        set(v) = sp.edit().putLong("lastRenewAt", v).apply()
+
+    var lastRenewBy: String
+        get() = sp.getString("lastRenewBy", "") ?: ""
+        set(v) = sp.edit().putString("lastRenewBy", v).apply()
+
+    /** 已经跟人说过的那次续期：只在"后台值守替你续过"时补一句，同一件事不重复播报 */
+    var renewSeenAt: Long
+        get() = sp.getLong("renewSeenAt", 0L)
+        set(v) = sp.edit().putLong("renewSeenAt", v).apply()
+
     // ---- 桌面小组件缓存 ----
+
     var wSoc: Int
         get() = sp.getInt("wSoc", -1)
         set(v) = sp.edit().putInt("wSoc", v).apply()

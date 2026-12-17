@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import cn.imartin.leaplite.MainActivity
 import cn.imartin.leaplite.R
+import cn.imartin.leaplite.data.Ledger
 import cn.imartin.leaplite.data.Repo
 import cn.imartin.leaplite.data.Scene
 import kotlinx.coroutines.CoroutineScope
@@ -150,8 +151,13 @@ class WatchService : Service() {
             val nowMs = System.currentTimeMillis()
             // 后台也得自己续期，不然挂到第 6 小时就只剩下空转；续不上必须出声
             if (repo.tokenDue()) {
-                val why = runCatching { repo.renewToken() }.getOrNull()
-                if (why != null && nowMs - lastAuthAlert > 60 * 60_000L) {
+                val why = runCatching { repo.renewToken("watch") }.getOrNull()
+                // 后台续上了也要留痕：人回来看设置时能查到"凌晨那次是值守续的"，不是凭空变新
+                if (why == null) {
+                    runCatching {
+                        Ledger.op(this@WatchService, repo.vin(), "auth", "账号续期", 1, "后台值守续期")
+                    }
+                } else if (nowMs - lastAuthAlert > 60 * 60_000L) {
                     lastAuthAlert = nowMs
                     runCatching {
                         Notifier.alert(

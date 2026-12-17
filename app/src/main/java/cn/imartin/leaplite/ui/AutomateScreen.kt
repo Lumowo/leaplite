@@ -248,4 +248,3 @@ private fun PrepSection(st: Ui, vm: MainViewModel) {
         )
     }
 }
-
