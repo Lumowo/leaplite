@@ -26,7 +26,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 object Notifier {
     const val CH_ALERT = "car_alert"
@@ -132,6 +131,8 @@ class WatchService : Service() {
     private suspend fun loop() {
         val repo = Repo.get(this)
         var parkedSince = 0L
+        /** 这次驻车已经发过「离车检查通过」 */
+        var awayNoted = false
         var lastKey: String? = null
         var lastPushAt = 0L
         var lastAuthAlert = 0L
@@ -185,13 +186,15 @@ class WatchService : Service() {
                 continue
             }
 
-            // 驻车满 90 秒才认定「离车」，按真实时间算，不受轮询间隔影响
+            // 驻车满用户设定的秒数才认定「离车」，按真实时间算，不受轮询间隔影响
+            val awayDelayMs = store.awayDelaySec.coerceIn(10, 600) * 1000L
             if (st.parked) {
                 if (parkedSince == 0L) parkedSince = nowMs
             } else {
                 parkedSince = 0L
+                awayNoted = false
             }
-            val away = parkedSince > 0 && nowMs - parkedSince >= 90_000
+            val away = parkedSince > 0 && nowMs - parkedSince >= awayDelayMs
 
             // 位置场景：进场时按配置执行，只在车辆静止时动作
             runCatching {
@@ -213,17 +216,10 @@ class WatchService : Service() {
                 }
             }
 
-            val issues = ArrayList<String>()
-            if (away) {
-                if (store.remindLock && st.locked == false) issues.add("车门未锁")
-                if (store.remindWindow && st.windowsOpen > 0) issues.add("车窗未关（${st.windowsOpen} 扇）")
-                if (store.remindTrunk && st.trunkOpen) issues.add("后备箱未关")
-            }
-            val lowTire = st.tires.any { it in 0.1..1.99 }
-            if (store.remindTire && (st.tireAlarm || lowTire)) {
-                issues.add("胎压异常 " + st.tires.joinToString("/") { String.format(Locale.CHINA, "%.1f", it) })
-            }
             val soc = st.soc ?: 100.0
+            // 门/窗/尾门只在真正离车后判定；胎压、电量不受驻车状态限制。
+            // 口径与离车页「立即检查」共用 RemindEval，避免手动和后台结果不一致。
+            val issues = RemindEval.issues(st, store, away)
             // 低电三档：30% / 20% / 10% 各提醒一次，充回到 35% 以上重新计数
             if (soc > 35.0) socTierDone = -1
             if (store.remindSoc) {
@@ -243,8 +239,6 @@ class WatchService : Service() {
                     )
                 }
             }
-            if (store.remindSoc && soc <= 20.0) issues.add("电量偏低 ${soc.toInt()}%")
-
             val chargingNow = st.charging
             if (store.remindCharge && prevCharging == true && !chargingNow) {
                 val target = store.chargeTarget
@@ -262,6 +256,16 @@ class WatchService : Service() {
             if (issues.isEmpty()) {
                 if (lastKey != null) Notifier.clearAlert(this)
                 lastKey = null
+                // 离车检查完一切正常也要说一声：以前只有出问题才通知，正常时像没检查过
+                if (away && !awayNoted) {
+                    awayNoted = true
+                    val ok = RemindEval.okParts(st, store, true)
+                    if (ok.isNotEmpty()) {
+                        val text = ok.joinToString(" · ")
+                        Notifier.alert(this, "离车检查通过", text)
+                        runCatching { Ledger.op(this, repo.vin(), "read", "离车检查", 1, text) }
+                    }
+                }
                 runCatching {
                     startForeground(
                         Notifier.ID_ONGOING,
@@ -275,6 +279,7 @@ class WatchService : Service() {
                 val changed = key != lastKey || now - lastPushAt > 30 * 60_000L
                 if (changed) {
                     Notifier.alert(this, issues.first(), issues.joinToString(" · "))
+                    runCatching { Ledger.op(this, repo.vin(), "read", "离车提醒", 0, issues.joinToString(" · ")) }
                     lastKey = key
                     lastPushAt = now
                     store.lastAlertAt = now

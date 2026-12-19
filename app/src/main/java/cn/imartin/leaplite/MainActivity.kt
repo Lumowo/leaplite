@@ -187,8 +187,8 @@ private fun Root(startRoute: String?) {
 
     LaunchedEffect(route) {
         when (route) {
-            "energy" -> vm.loadPlan(announce = false)
-            "records" -> vm.loadTrend(announce = false)
+            "energy" -> vm.loadPlan(report = false)
+            "records" -> vm.loadTrend(report = false)
             "automate" -> vm.reloadSceneLogs()
             "diag" -> vm.refresh(false)
         }
@@ -290,7 +290,7 @@ private fun Root(startRoute: String?) {
                         if (k == route) {
                             // 再点当前这页也有回应：重新拉一次这页的数据
                             when (k) {
-                                "car" -> vm.refresh()
+                                "car" -> vm.refresh(report = true)
                                 "energy" -> vm.loadPlan()
                                 "records" -> vm.loadTrend()
                                 else -> vm.note("已经在「${TABS.first { it.first == k }.second}」这页了")
@@ -304,11 +304,12 @@ private fun Root(startRoute: String?) {
         }
 
         if (banner != null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            // 结果提示固定在屏幕顶部：底部有导航胶囊，放那里会被拇指和胶囊挡住
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Box(
                     Modifier
-                        .navigationBarsPadding()
-                        .padding(bottom = 96.dp, start = 24.dp, end = 24.dp)
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, start = 24.dp, end = 24.dp)
                         .widthIn(max = 420.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (st.err != null) D.danger else D.stage)
@@ -333,6 +334,10 @@ private fun Root(startRoute: String?) {
     }
 }
 
+/**
+ * 指令在路上时的回应：顶部一个小转圈，不带文字。
+ * 文字只留给结果（已解锁 / 解锁失败），过程不说话。
+ */
 @Composable
 private fun BusyChip() {
     val spin = rememberInfiniteTransition(label = "busy")
@@ -342,17 +347,17 @@ private fun BusyChip() {
         animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
         label = "busyAngle"
     )
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        Row(
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(
             Modifier
-                .navigationBarsPadding()
-                .padding(bottom = 96.dp, start = 24.dp, end = 24.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(D.stage.copy(alpha = 0.92f))
-                .padding(horizontal = 15.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .statusBarsPadding()
+                .padding(top = 12.dp)
+                .size(34.dp)
+                .clip(RoundedCornerShape(17.dp))
+                .background(D.stage.copy(alpha = 0.92f)),
+            contentAlignment = Alignment.Center
         ) {
-            Canvas(Modifier.size(14.dp)) {
+            Canvas(Modifier.size(16.dp)) {
                 drawArc(
                     color = Color.White,
                     startAngle = angle,
@@ -361,8 +366,6 @@ private fun BusyChip() {
                     style = Stroke(width = size.minDimension * 0.16f)
                 )
             }
-            Spacer(Modifier.width(9.dp))
-            Text("正在下发指令…", style = T.cap, color = Color.White)
         }
     }
 }

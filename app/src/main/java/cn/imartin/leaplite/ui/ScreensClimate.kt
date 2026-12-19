@@ -382,7 +382,8 @@ private fun modeOf(i: Int): String = when (i) {
 }
 
 @Composable
-private fun RoundStep(text: String, enabled: Boolean = true, onClick: () -> Unit) {    Box(
+private fun RoundStep(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
         Modifier
             .size(40.dp)
             .clip(CircleShape)

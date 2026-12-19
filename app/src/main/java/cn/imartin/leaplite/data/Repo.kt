@@ -65,10 +65,6 @@ class Repo private constructor(ctx: Context) {
 
     /**
      * 主动续期。null = 续上了（或本来不用续），否则是可读的失败原因。
-     * 以前只在车端登录失败时顺手试一次，续不上也没人知道，界面继续拿旧车况冒充当前。
-     */
-    /**
-     * 主动续期。null = 续上了（或本来不用续），否则是可读的失败原因。
      * by 只用于记在本地：auto 前台自动 / manual 手动点 / watch 后台值守。
      */
     suspend fun renewToken(by: String = "auto"): String? = withContext(Dispatchers.IO) {
@@ -298,10 +294,24 @@ class Repo private constructor(ctx: Context) {
         if (pinChecked) return
         val v = s.vin
         if (v.isNullOrEmpty()) throw IllegalStateException("没有可用车辆")
-        val r = api().verifyPin(v)
-        val code = r.optInt("code")
-        if (code != 0 && code != 200) throw IllegalStateException("操作密码校验失败：${msg(r)}")
+        var r = api().verifyPin(v)
+        // 签名被拒不一定是密码错：车端 token 换过、本地签名材料没跟着换也会这样，重登一次再试
+        if (!pinOk(r) && isSignError(r)) {
+            resetCarSession()
+            ensureCar()
+            r = api().verifyPin(v)
+        }
+        if (!pinOk(r)) throw IllegalStateException("操作密码校验失败：${msg(r)}")
         pinChecked = true
+    }
+
+    private fun pinOk(r: JSONObject) = r.optInt("code") == 0 || r.optInt("code") == 200
+
+    /** 作废车端 token 和由它派生的签名材料，下一次请求会重新登录车端。 */
+    private fun resetCarSession() {
+        s.carToken = null
+        s.carTokenAt = 0L
+        s.hkdf = null
     }
 
     /**
@@ -312,7 +322,14 @@ class Repo private constructor(ctx: Context) {
         withContext(Dispatchers.IO) {
             ensureCar()
             ensurePin()
-            val r = api().remote(s.vin!!, cmdId, body)
+            var r = api().remote(s.vin!!, cmdId, body)
+            // 和 state() 同一套兜底：签名被拒就重登车端再发一次。
+            // 桌面小组件所在的进程往往是冷启动的，签名材料是现算的，比开着 App 时更容易撞上这一下
+            if (r.optInt("code", -1) != 0 && isSignError(r)) {
+                resetCarSession()
+                ensureCar()
+                r = api().remote(s.vin!!, cmdId, body)
+            }
             val code = r.optInt("code", -1)
             if (code != 0) throw IllegalStateException("$label 失败：${msg(r)}")
             // 云端受理不等于车端执行：顺手查一次执行回执，见 failByAck 的注释

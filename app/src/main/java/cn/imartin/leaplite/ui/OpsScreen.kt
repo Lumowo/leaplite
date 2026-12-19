@@ -119,7 +119,8 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
                     OpRow(
                         o = o,
                         expanded = open == i,
-                        onTap = { open = if (open == i) -1 else i }
+                        onTap = { open = if (open == i) -1 else i },
+                        onCopy = { vm.note("已复制") }
                     )
                 }
             }
@@ -154,7 +155,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
 
 /** 一行记录：时间 · 做了什么 · 结果；点开看类别、原因，并能复制整条。 */
 @Composable
-private fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit) {
+private fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit, onCopy: () -> Unit) {
     val ctx = LocalContext.current
     val (tint, word) = opResult(o.ok)
     Column(
@@ -209,9 +210,7 @@ private fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit) {
                             val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                                 as android.content.ClipboardManager
                             cm.setPrimaryClip(android.content.ClipData.newPlainText("轻驭", line))
-                            android.widget.Toast
-                                .makeText(ctx, "已复制", android.widget.Toast.LENGTH_SHORT)
-                                .show()
+                            onCopy()
                         }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 )

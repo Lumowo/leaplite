@@ -1,8 +1,16 @@
 package cn.imartin.leaplite.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +30,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -36,17 +43,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.AnnotatedString
@@ -58,6 +73,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 会自己走的"现在"。
@@ -93,8 +111,11 @@ fun agoText(ms: Long): String = when {
 
 /**
  * 页面骨架：整页滚动 + 末尾留出悬浮胶囊的高度。
- * 传了 onRefresh 的页面（现在只有首页）可以下拉刷新：拉到 80px 松手就调一次，
- * 顶部浮一条小提示，不占布局、不推内容。
+ *
+ * 传了 onRefresh 的页面支持下拉刷新，动效参照常见信息流：跟手阻尼下拉，
+ * 拉到阈值时进度环合拢并给一次轻震动，松手吸附在顶部转圈，读完回弹收起，全程不出现文字。
+ * 不是下拉触发的读取（首次进入、点底部标签重读）在顶部显示同一个黑圈，且不推挤内容。
+ * 已有旧数据的后台静默重读不要把 refreshing 传成 true，界面就完全不被打断。
  */
 @Composable
 fun Screen(
@@ -103,31 +124,68 @@ fun Screen(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scroll = rememberScrollState()
-    var pull by remember { mutableStateOf(0f) }
-    val trigger = 80f
-    val conn = remember(onRefresh, refreshing) {
+    val density = LocalDensity.current
+    val triggerPx = with(density) { 76.dp.toPx() }
+    val holdPx = with(density) { 50.dp.toPx() }
+    val maxPullPx = with(density) { 130.dp.toPx() }
+    val hiddenY = with(density) { 40.dp.toPx() }
+    val offset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    // 这次刷新是否由下拉手势触发：触发后指示器吸附住，等 refreshing 落回 false 再收起
+    var fired by remember { mutableStateOf(false) }
+    // LaunchedEffect(fired) 不能直接捕获 refreshing 参数：效果不重启时读到的是首帧的旧值，
+    // 刷新结束也收不到 false，圈会一直转。用 rememberUpdatedState 始终读最新值。
+    val refreshingNow by rememberUpdatedState(refreshing)
+    val haptic = LocalHapticFeedback.current
+    val settle = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+
+    LaunchedEffect(fired) {
+        if (!fired) return@LaunchedEffect
+        // 状态翻转有一帧延迟：先等刷新真正开始；一直没开始（比如被「指令在路上」拦下）就直接收回
+        withTimeoutOrNull(500) {
+            snapshotFlow { refreshingNow }.first { it }
+        }
+        // 等刷新结束；再加 30s 兜底，云端真挂了也不能让圈无限转
+        withTimeoutOrNull(30_000) {
+            snapshotFlow { refreshingNow }.first { !it }
+        }
+        offset.animateTo(0f, settle)
+        fired = false
+    }
+
+    val conn = remember(onRefresh) {
         object : NestedScrollConnection {
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (onRefresh == null || refreshing) return Offset.Zero
+                if (onRefresh == null || fired) return Offset.Zero
                 // 已经在顶部还往下拉：把这段手势收下来当作下拉量
                 if (available.y > 0f && scroll.value == 0) {
-                    pull = (pull + available.y * 0.5f).coerceAtMost(160f)
+                    val next = (offset.value + available.y * 0.5f).coerceAtMost(maxPullPx)
+                    // 越过阈值的瞬间给一下触感，明确「松手能刷新」
+                    if (offset.value < triggerPx && next >= triggerPx) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    scope.launch { offset.snapTo(next) }
                     return Offset(0f, available.y)
                 }
-                if (available.y < 0f && pull > 0f) {
-                    pull = (pull + available.y * 0.8f).coerceAtLeast(0f)
+                if (available.y < 0f && offset.value > 0f) {
+                    val next = (offset.value + available.y * 0.8f).coerceAtLeast(0f)
+                    scope.launch { offset.snapTo(next) }
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                val fire = onRefresh != null && !refreshing && pull >= trigger
-                pull = 0f
-                if (fire) onRefresh?.invoke()
+                if (onRefresh != null && !fired && offset.value >= triggerPx) {
+                    fired = true
+                    onRefresh.invoke()
+                    offset.animateTo(holdPx, settle)
+                } else if (!fired) {
+                    offset.animateTo(0f, settle)
+                }
                 return Velocity.Zero
             }
         }
@@ -138,6 +196,7 @@ fun Screen(
                 .fillMaxSize()
                 .nestedScroll(conn)
                 .verticalScroll(scroll)
+                .graphicsLayer { translationY = offset.value }
                 .padding(horizontal = 20.dp)
                 .padding(top = 10.dp)
         ) {
@@ -150,30 +209,85 @@ fun Screen(
                     .windowInsetsPadding(WindowInsets.navigationBars)
             )
         }
-        if (onRefresh != null && (pull > 0f || refreshing)) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(top = 8.dp),
-                contentAlignment = Alignment.TopCenter
-            ) {
+
+        when {
+            // 下拉手势进行中，或下拉刷新还在跑：指示器跟着手指从顶部滑入，内容同步下移
+            onRefresh != null && (offset.value > 1f || fired) -> {
+                val frac = (offset.value / triggerPx).coerceIn(0f, 1f)
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(D.card)
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp)
+                        .graphicsLayer {
+                            translationY = offset.value - hiddenY
+                            val s = 0.82f + 0.18f * frac
+                            scaleX = s
+                            scaleY = s
+                            alpha = if (fired) 1f else frac
+                        }
                 ) {
-                    Text(
-                        when {
-                            refreshing -> "正在刷新…"
-                            pull >= trigger -> "松开刷新"
-                            else -> "下拉刷新"
-                        },
-                        style = T.cap,
-                        color = if (refreshing || pull >= trigger) D.accent else D.ink3
-                    )
+                    PullSpinner(progress = if (fired || refreshing) null else frac)
                 }
+            }
+            // 非下拉触发的读取（首次进页面、点底部标签重读）：同一个黑圈浮在顶部，不推内容
+            refreshing -> {
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp)
+                ) {
+                    PullSpinner(progress = null)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 顶部黑色小圆底 + 白色弧圈。
+ * progress 为 0..1 时是跟手进度环；为 null 时是持续旋转的加载环。
+ */
+@Composable
+private fun PullSpinner(progress: Float?) {
+    val transition = rememberInfiniteTransition(label = "pullSpin")
+    val angle by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(850, easing = LinearEasing)),
+        label = "pullAngle"
+    )
+    Box(
+        Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(D.stage.copy(alpha = 0.92f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(16.dp)) {
+            val stroke = Stroke(width = size.minDimension * 0.16f, cap = StrokeCap.Round)
+            if (progress == null) {
+                drawArc(
+                    color = Color.White,
+                    startAngle = angle,
+                    sweepAngle = 100f,
+                    useCenter = false,
+                    style = stroke
+                )
+            } else {
+                drawArc(
+                    color = Color.White.copy(alpha = 0.25f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = stroke
+                )
+                drawArc(
+                    color = Color.White,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress,
+                    useCenter = false,
+                    style = stroke
+                )
             }
         }
     }

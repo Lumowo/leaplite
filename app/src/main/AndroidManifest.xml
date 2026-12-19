@@ -29,6 +29,15 @@
             </intent-filter>
         </activity>
 
+        <!-- 小组件按下后拉起的透明页：只为把 App 顶到前台，不走后台广播被掐网 -->
+        <activity
+            android:name=".svc.WidgetRunActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/AppTheme.Translucent" />
+
         <service
             android:name=".svc.WatchService"
             android:exported="false"

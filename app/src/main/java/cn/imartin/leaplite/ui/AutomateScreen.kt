@@ -194,7 +194,7 @@ private fun PrepSection(st: Ui, vm: MainViewModel) {
     }
 
     CardBox(pad = 16) {
-        Row {
+        Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 InputField("小时", hour) {
                     if (it.length <= 2) hour = it.filter { c -> c.isDigit() }

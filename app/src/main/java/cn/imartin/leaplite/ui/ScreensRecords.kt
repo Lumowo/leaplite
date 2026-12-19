@@ -67,16 +67,6 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                     color = D.ink3
                 )
             }
-            Text(
-                if (st.trendBusy) "更新中…" else "更新",
-                style = T.capM.copy(fontSize = 13.sp),
-                color = if (st.trendBusy) D.ink3 else D.accent,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(D.accentSoft)
-                    .pressable(enabled = !st.trendBusy) { vm.loadTrend() }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            )
         }
         Gap(12)
 
@@ -293,7 +283,8 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
         vm.setRemindFlag(key, v)
     }
     val s = st.state
-    Screen {
+    // 手动检查时顶部给统一黑圈；判定结论走顶部结果条，由 MainActivity 统一渲染
+    Screen(refreshing = st.loading) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             VIcon(R.drawable.ic_v_bell, 20, D.accent)
             Spacer(Modifier.width(9.dp))
@@ -328,7 +319,7 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "驻车 90 秒后判定，异常才推一条通知",
+                        "自动值守驻车 ${st.awayDelaySec} 秒后判定，也可点下方立即检查",
                         style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                         color = D.ink3
                     )
@@ -359,12 +350,12 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
         // 手动动作
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             ActCard(
-                title = "现在检查一次",
-                sub = "立即读一遍车况",
+                title = if (st.loading) "正在检查…" else "现在检查一次",
+                sub = if (st.loading) "正在读取车况并判定" else "立即读一遍车况并判定",
                 icon = R.drawable.ic_v_refresh,
                 primary = true,
                 modifier = Modifier.weight(1f)
-            ) { vm.refresh() }
+            ) { vm.checkAwayNow() }
             ActCard(
                 title = "上锁 + 关窗",
                 sub = "一次收尾",
@@ -377,13 +368,34 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
         VCard(pad = 13) {
             CardHead("判定与通知")
             Text(
-                "驻车且车速为 0 持续 90 秒后开始判定；门未锁、窗未关、后备箱开着任一条成立就推一条通知，恢复正常自动消失。",
+                "驻车且车速为 0 持续 ${st.awayDelaySec} 秒后开始判定；门未锁、窗未关、后备箱开着任一条成立就推一条通知，恢复正常自动消失。",
                 style = T.cap,
                 color = D.ink2
             )
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(11.dp))
             Text(
-                "轮询间隔",
+                "离车等待",
+                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                color = D.ink3
+            )
+            Spacer(Modifier.height(6.dp))
+            Seg(
+                listOf("30 秒", "60 秒", "90 秒"),
+                when (st.awayDelaySec) {
+                    30 -> 0
+                    90 -> 2
+                    else -> 1
+                }
+            ) { i -> vm.setAwayDelay(listOf(30, 60, 90)[i]) }
+            Spacer(Modifier.height(7.dp))
+            Text(
+                "驻车后等多久再判门、窗、尾门。调短更及时，但临时停车拿东西可能误报；调长更稳，但提醒会晚一点。",
+                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                color = D.ink3
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "后台刷新频率",
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                 color = D.ink3
             )
@@ -396,9 +408,9 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
                     else -> 1
                 }
             ) { i -> vm.setPoll(listOf(30, 60, 120)[i]) }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(7.dp))
             Text(
-                "现在每 ${st.pollSec} 秒读一次车况。调快更灵敏、更费流量和电；调慢省电，但漏看的时间会长一点。",
+                "值守时多久读一次车况。调快更灵敏、更费流量和电；调慢省电，但异常发现得晚一点。",
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                 color = D.ink3
             )
@@ -413,7 +425,7 @@ private fun CheckCell(label: String, icon: Int, ok: Boolean, value: String, modi
     Column(
         modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(if (ok) Color(0x0FFFFFFF) else D.warn.copy(alpha = 0.14f))
+            .background(if (ok) D.accent.copy(alpha = 0.10f) else D.warn.copy(alpha = 0.14f))
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -510,7 +522,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
         Gap(10)
         VCard(pad = 14) {
             CardHead("操作密码", if (st.pinSet) "已设置" else "未设置", accent = st.pinSet, icon = R.drawable.ic_v_shield)
-            Row {
+            Row(Modifier.fillMaxWidth()) {
                 PinInput("新密码", pin, Modifier.weight(1f)) { if (it.length <= 4) pin = it.filter { ch -> ch.isDigit() } }
                 Spacer(Modifier.width(10.dp))
                 PinInput("再输一次", pin2, Modifier.weight(1f)) { if (it.length <= 4) pin2 = it.filter { ch -> ch.isDigit() } }

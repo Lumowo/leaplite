@@ -82,6 +82,11 @@ class Store(ctx: Context) {
         get() = sp.getInt("pollSec", 60)
         set(v) = sp.edit().putInt("pollSec", v).apply()
 
+    /** 驻车后等多少秒才认定「离车」并判定门/窗/尾门，可选 30/60/90。 */
+    var awayDelaySec: Int
+        get() = sp.getInt("awayDelaySec", 90)
+        set(v) = sp.edit().putInt("awayDelaySec", v).apply()
+
     /** 电池容量（kWh）：账本把 SOC 涨幅换成度数时用，默认按 C10 的 70 算。 */
     var packKwh: Double
         get() = sp.getFloat("packKwh", 70f).toDouble()

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,10 +39,16 @@ import java.util.Locale
 @Composable
 fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
     var target by remember { mutableStateOf(st.plan?.percent ?: 80) }
-    var begin by remember { mutableStateOf(0) }
-    var end by remember { mutableStateOf(2) }
     val begins = listOf("22:00", "23:00", "00:00")
     val ends = listOf("06:00", "07:00", "08:00")
+    var begin by remember { mutableStateOf(begins.indexOf(st.plan?.begin).let { if (it < 0) 0 else it }) }
+    var end by remember { mutableStateOf(ends.indexOf(st.plan?.end).let { if (it < 0) 2 else it }) }
+    LaunchedEffect(st.plan) {
+        st.plan?.let { p ->
+            begins.indexOf(p.begin).takeIf { it >= 0 }?.let { begin = it }
+            ends.indexOf(p.end).takeIf { it >= 0 }?.let { end = it }
+        }
+    }
     val now = rememberNow()
     val week = Sample.within(st.history, 7, now)
     val series = Sample.dailySoc(week, 7, now)
@@ -83,16 +88,6 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 )
                 StaleLine(st.updatedAt)
             }
-            Text(
-                if (st.planBusy) "读取中…" else "读计划",
-                style = T.capM.copy(fontSize = 13.sp),
-                color = if (st.planBusy) D.ink3 else D.accent,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(D.accentSoft)
-                    .pressable(enabled = !st.planBusy) { vm.loadPlan() }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            )
         }
         Gap(12)
 
@@ -137,7 +132,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                         "",
                         "充电枪"
                     ),
-                    MiniSpec(R.drawable.ic_v_battery, "${st.plan?.percent ?: "—"}", "%", "充电上限"),
+                    MiniSpec(R.drawable.ic_v_battery, "${st.plan?.percent ?: "—"}", if (st.plan != null) "%" else "", "充电上限"),
                     MiniSpec(
                         R.drawable.ic_v_wind,
                         when {

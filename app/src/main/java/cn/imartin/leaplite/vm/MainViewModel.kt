@@ -13,6 +13,7 @@ import cn.imartin.leaplite.data.Scene
 import cn.imartin.leaplite.data.TrendInfo
 import cn.imartin.leaplite.data.VehicleInfo
 import cn.imartin.leaplite.svc.PrepScheduler
+import cn.imartin.leaplite.svc.RemindEval
 import cn.imartin.leaplite.svc.WidgetUpdate
 import cn.imartin.leaplite.ui.hhmm
 import cn.imartin.leaplite.ui.resolveDark
@@ -66,6 +67,8 @@ data class Ui(
     val priceYuan: Double = 0.6,
     /** 离车值守轮询间隔（秒） */
     val pollSec: Int = 60,
+    /** 驻车后等待多少秒才认定离车（秒） */
+    val awayDelaySec: Int = 90,
     /** 位置场景最近几次触发（本机记录，新的在前） */
     val sceneLogs: List<String> = emptyList(),
     /** 本机操作记录：车控、设置、导入导出、登录，新的在前 */
@@ -87,7 +90,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ptcOn = repo.store.ptcOn,
             packKwh = repo.store.packKwh,
             priceYuan = repo.store.priceYuan,
-            pollSec = repo.store.pollSec
+            pollSec = repo.store.pollSec,
+            awayDelaySec = repo.store.awayDelaySec
         )
     )
     val st = _st.asStateFlow()
@@ -288,7 +292,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 sessions = Ledger.sessions(getApplication(), repo.vin()),
                 packKwh = repo.store.packKwh,
                 priceYuan = repo.store.priceYuan,
-                pollSec = repo.store.pollSec
+                pollSec = repo.store.pollSec,
+            awayDelaySec = repo.store.awayDelaySec
             )
         }
         if (repo.loggedIn()) {
@@ -317,22 +322,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refresh(spinner: Boolean = true) {
+    /**
+     * 刷新车况。spinner 控制顶部转圈/读取态；report 控制成功后要不要给一句结果。
+     * 只有人主动下拉、点底部标签重读时 report=true；启动、回前台、指令后的静默重读不弹。
+     */
+    fun refresh(spinner: Boolean = true, report: Boolean = false) {
         if (!repo.loggedIn()) return
         if (_st.value.busy) {
             if (spinner) say("上一条指令还在路上，稍等一下")
             return
         }
-        if (spinner && _st.value.loading) {
-            say("正在读取车况，稍等一下")
-            return
-        }
+        // 正在读就不再叠一次：下拉动效已经在转，不用再出文字
+        if (spinner && _st.value.loading) return
         viewModelScope.launch {
             if (spinner) _st.update { it.copy(loading = true) }
             val s = loadState()
             // 手动刷一次也留痕：成功记一条，失败已经在 loadState 里记过了
             if (spinner && s != null) op("read", "刷新车况", 1)
             if (spinner) _st.update { it.copy(loading = false) }
+            // 失败时 loadState 已经挂了红色错误条，这里只补成功反馈
+            if (report && s != null) say("车况已更新")
         }
     }
 
@@ -375,6 +384,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (at == 0L || System.currentTimeMillis() - at > maxAgeMs) refresh(false)
     }
 
+    /**
+     * 离车页「现在检查一次」：立刻读车况并按勾选项目全量判定，不受驻车等待时长限制。
+     * 人就在 App 里，结果只走顶部提示和操作记录，不发系统通知；失败由 loadState 统一报错留痕。
+     */
+    fun checkAwayNow() {
+        if (_st.value.busy) {
+            say("上一条指令还在路上，稍等一下")
+            return
+        }
+        if (_st.value.loading) {
+            say("正在检查，稍等")
+            return
+        }
+        viewModelScope.launch {
+            _st.update { it.copy(loading = true) }
+            val s = loadState()
+            _st.update { it.copy(loading = false) }
+            if (s == null) return@launch
+            val issues = RemindEval.issues(s, repo.store, cabin = true)
+            if (issues.isEmpty()) {
+                val parts = RemindEval.okParts(s, repo.store, cabin = true)
+                val text = if (parts.isEmpty()) "检查完成，当前没有异常" else "检查通过 · " + parts.joinToString(" · ")
+                say(text)
+                op("read", "立即检查", 1, text)
+            } else {
+                val text = issues.joinToString(" · ")
+                fail("检查到问题：$text")
+                op("read", "立即检查", 0, text)
+            }
+        }
+    }
+
     // ---------- 账本口径 / 值守间隔 ----------
 
     /** 改电池容量：立刻按新容量重算账本，不用等下次刷新。 */
@@ -397,13 +438,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         op("setting", "电价 → ${String.format(java.util.Locale.CHINA, "%.2f", v)} 元/度", 1)
     }
 
-    /** 改值守轮询间隔：服务每轮都重读设置，下一轮就生效。 */
+    /** 改后台刷新频率：服务每轮都重读设置，下一轮就生效。 */
     fun setPoll(sec: Int) {
         val v = sec.coerceIn(30, 900)
         repo.store.pollSec = v
         _st.update { it.copy(pollSec = v) }
-        say(if (repo.store.remindEnabled) "值守间隔改成 $v 秒" else "值守没开，开了以后按 $v 秒轮询")
-        op("setting", "值守间隔 → $v 秒", 1)
+        say(if (repo.store.remindEnabled) "后台刷新频率改成 $v 秒" else "值守没开，开了以后按 $v 秒刷新")
+        op("setting", "后台刷新间隔 → $v 秒", 1)
+    }
+
+    /** 改离车等待时间：驻车满该秒数后才判定门/窗/尾门，后台每轮重读，下一轮生效。 */
+    fun setAwayDelay(sec: Int) {
+        val v = sec.coerceIn(10, 600)
+        repo.store.awayDelaySec = v
+        _st.update { it.copy(awayDelaySec = v) }
+        say("驻车 $v 秒后开始离车判定")
+        op("setting", "离车等待 → $v 秒", 1)
     }
 
     /** 进「自动化」页时重读场景触发记录：记录是后台服务写的，界面得重新拿。 */
@@ -575,9 +625,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _st.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
-                _st.update { it.copy(loading = true) }
                 val out = runCatching { block() }
-                _st.update { it.copy(loading = false) }
                 out.onSuccess { extra -> say(extra ?: label) }
                     .onFailure {
                         val m = it.message ?: "操作失败"
@@ -800,65 +848,80 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun healthy(on: Boolean) = act("健康充电") { repo.healthy(on) }
 
-    fun loadPlan(announce: Boolean = true) {
-        if (_st.value.planBusy) {
-            if (announce) say("正在读取充电计划，稍等一下")
-            return
-        }
+    /**
+     * report = 读到结果后要不要在顶部说一声；进页面自动读、改完设置顺手重读时不说，只有结果展示。
+     * 已有旧计划时的后台重读连转圈也不亮（silent），避免每次切进页面顶部都闪一下；
+     * 第一次还没数据时仍置 busy，让页面顶部给出加载指示。
+     */
+    /** 充电计划是否真的在请求：静默重读不亮 planBusy，但去重不能失效。 */
+    private var planRunning = false
+
+    fun loadPlan(report: Boolean = true) {
+        if (planRunning) return
+        val silent = !report && _st.value.plan != null
+        planRunning = true
         viewModelScope.launch {
-            _st.update { it.copy(planBusy = true) }
+            if (!silent) _st.update { it.copy(planBusy = true) }
             val out = runCatching { repo.plan() }
-            _st.update { it.copy(planBusy = false) }
+            planRunning = false
+            if (!silent) _st.update { it.copy(planBusy = false) }
             out.onSuccess { p ->
                 _st.update { it.copy(plan = p) }
-                if (announce) {
-                say("充电计划已读取 · 上限 " + p.percent + "%")
+                if (report) {
+                    say("充电计划已读取 · 上限 " + p.percent + "%")
+                }
                 op("read", "读取充电计划", 1)
-            }
             }.onFailure { e ->
-            fail(e.message ?: "读取充电计划失败")
-            op("read", "读取充电计划", 0, e.message)
-        }
+                fail(e.message ?: "读取充电计划失败")
+                op("read", "读取充电计划", 0, e.message)
+            }
         }
     }
 
     fun setSoc(percent: Int) = act("充电上限已设为 $percent%") {
-        repo.setPlan(percent = percent).also { loadPlan(announce = false) }
+        repo.setPlan(percent = percent).also { loadPlan(report = false) }
     }
 
     fun setPlan(enable: Boolean) =
         act(if (enable) "预约充电已开" else "预约充电已关") {
-            repo.setPlan(enable = enable).also { loadPlan(announce = false) }
+            repo.setPlan(enable = enable).also { loadPlan(report = false) }
         }
 
     fun setPlanWindow(begin: String, end: String) =
         act("预约时段 $begin – $end") {
-            repo.setPlan(begin = begin, end = end).also { loadPlan(announce = false) }
+            repo.setPlan(begin = begin, end = end).also { loadPlan(report = false) }
         }
 
-    fun loadTrend(announce: Boolean = true) {
-        if (_st.value.trendBusy) {
-            if (announce) say("正在读取记录，稍等一下")
-            return
-        }
+    /** 同 loadPlan：有旧记录时的自动重读静默，第一次没数据才亮顶部转圈。 */
+    private var trendRunning = false
+
+    fun loadTrend(report: Boolean = true) {
+        if (trendRunning) return
+        val silent = !report && _st.value.trend != null
+        trendRunning = true
         viewModelScope.launch {
-            _st.update { it.copy(trendBusy = true) }
+            if (!silent) _st.update { it.copy(trendBusy = true) }
             val out = runCatching { repo.trend() }
-            _st.update { it.copy(trendBusy = false) }
+            trendRunning = false
+            if (!silent) _st.update { it.copy(trendBusy = false) }
             out.onSuccess { t ->
                 _st.update { it.copy(trend = t) }
-                if (announce) {
-                say("记录已更新 · 总里程 ${t.totalMileage} km")
+                if (report) {
+                    say("记录已更新 · 总里程 ${t.totalMileage} km")
+                }
                 op("read", "读取记录", 1)
-            }
             }.onFailure { e ->
-            fail(e.message ?: "读取记录失败")
-            op("read", "读取记录", 0, e.message)
-        }
+                fail(e.message ?: "读取记录失败")
+                op("read", "读取记录", 0, e.message)
+            }
         }
     }
 
     fun loadPhoto() {
+        if (_st.value.loading) {
+            say("正在获取照片，稍等")
+            return
+        }
         viewModelScope.launch {
             _st.update { it.copy(loading = true) }
             runCatching { repo.parkingPhoto() }
@@ -891,8 +954,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         repo.store.remindEnabled = on
         _st.update { it.copy(watching = on) }
-        say(if (on) "离车值守已开，后台每 ${repo.store.pollSec} 秒看一次" else "离车值守已关")
-        op("setting", if (on) "开启离车值守 · ${repo.store.pollSec} 秒" else "关闭离车值守", 1)
+        say(
+            if (on) "值守已开 · 驻车 ${repo.store.awayDelaySec} 秒后判定，每 ${repo.store.pollSec} 秒刷新"
+            else "离车值守已关"
+        )
+        op(
+            "setting",
+            if (on) "开启离车值守" else "关闭离车值守",
+            1,
+            if (on) "等待 ${repo.store.awayDelaySec}s · 刷新 ${repo.store.pollSec}s" else null
+        )
     }
 
     fun setRemindFlag(name: String, on: Boolean) {

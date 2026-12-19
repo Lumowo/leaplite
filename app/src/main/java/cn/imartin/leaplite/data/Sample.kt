@@ -89,10 +89,6 @@ data class Sample(
             return n
         }
 
-        fun dayLabel(t: Long): String =
-            Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault())
-                .let { "${it.monthValue}/${it.dayOfMonth}" }
-
         /**
          * 每天取最后一条电量，最近 days 天；没采样的一天沿用前一天的值。
          * 返回的 label 与数据点严格一一对应，横轴就不会和曲线错位。

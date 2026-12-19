@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -112,7 +111,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
     val stale = st.updatedAt > 0 && now - st.updatedAt > 3 * 60_000L
     val week = Sample.within(st.history, 7, now)
     val series = Sample.dailySoc(week, 7, now)
-    Screen(onRefresh = { vm.refresh() }, refreshing = st.loading) {
+    Screen(onRefresh = { vm.refresh(report = true) }, refreshing = st.loading) {
         // 头部
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
@@ -137,24 +136,11 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 if (stale) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "点右上刷新，或下拉重新读取",
+                        "数据较旧，下拉重新读取",
                         style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                         color = D.ink3
                     )
                 }
-            }
-            Row(
-                Modifier.clip(CircleShape).clickable { vm.refresh() }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                VIcon(R.drawable.ic_v_refresh, 15, if (st.loading) D.ink3 else D.accent)
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    if (st.loading) "读取中" else "刷新",
-                    style = T.capM.copy(fontSize = 13.sp),
-                    color = if (st.loading) D.ink3 else D.accent
-                )
             }
         }
         Gap(12)
@@ -594,7 +580,7 @@ private fun Badge(text: String, on: Boolean) {
     Box(
         Modifier
             .clip(RoundedCornerShape(7.dp))
-            .background(if (on) D.accent.copy(alpha = 0.16f) else Color(0x14FFFFFF))
+            .background(if (on) D.accent.copy(alpha = 0.16f) else D.bg)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Text(
