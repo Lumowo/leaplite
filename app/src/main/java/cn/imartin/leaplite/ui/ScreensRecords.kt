@@ -165,7 +165,11 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                 peak?.let { if (it.second > 0) "峰值 ${it.second.toInt()} km · ${dayName(it.first)}" else "还没有里程" },
                 big = true
             )
-            BarsRow(days.map { it.second })
+            BarsRow(
+                values = days.map { it.second },
+                labels = days.map { dayName(it.first) },
+                valueSuffix = " km"
+            )
             XRow(days.map { it.first })
             if (km7 <= 0.0) {
                 Spacer(Modifier.height(6.dp))
@@ -209,7 +213,13 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
             if (w.isEmpty()) {
                 Text("云端暂未返回周明细。", style = T.cap, color = D.ink3)
             } else {
-                BarsRow(w.map { it.second.toFloat() }, maxHeight = 46)
+                BarsRow(
+                    values = w.map { it.second.toFloat() },
+                    maxHeight = 46,
+                    labels = w.map { it.first.takeLast(5) },
+                    valueSuffix = " kWh/100km",
+                    valueDecimals = 1
+                )
                 XRow(w.map { it.first.takeLast(5) })
             }
         }
@@ -232,7 +242,15 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                     color = D.ink3
                 )
             } else {
-                BarsRow(months.map { it.km.toFloat() }, maxHeight = 50)
+                BarsRow(
+                    values = months.map { it.km.toFloat() },
+                    maxHeight = 50,
+                    labels = months.map { it.label },
+                    valueSuffix = " km",
+                    supportText = { i ->
+                        "充电 ${months[i].kwh.toInt()} kWh · 约 ${months[i].fee.toInt()} 元"
+                    }
+                )
                 XRow(months.map { it.label })
                 Spacer(Modifier.height(8.dp))
                 MiniStats(

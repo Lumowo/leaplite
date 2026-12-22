@@ -5,6 +5,7 @@ import cn.imartin.leaplite.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -24,6 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,11 +44,19 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import java.util.Locale
 
 /** 统一的图标入口：全部是 24 视口、1.7 描边的矢量，颜色走 tint。 */
@@ -259,16 +272,32 @@ fun SparkArea(
     }
 }
 
-/** 柱状图：给每日里程用，最后一根高亮。 */
+/**
+ * 柱状图：每日里程、周电耗、月度里程共用。
+ *
+ * 传入 labels / 单位后，点整列热区会弹出气泡；再点同一根或点弹层外部关闭。
+ * 没传 labels 时仍可显示数值，只是气泡没有标题。
+ */
 @Composable
 fun BarsRow(
     values: List<Float>,
     modifier: Modifier = Modifier,
     maxHeight: Int = 48,
     color: Color = D.accent,
-    dim: Color = D.ink3
+    dim: Color = D.ink3,
+    labels: List<String> = emptyList(),
+    valueSuffix: String = "",
+    valueDecimals: Int = 0,
+    supportText: ((Int) -> String?)? = null
 ) {
+    var selected by remember { mutableStateOf<Int?>(null) }
     val hi = values.maxOrNull() ?: 0f
+    val tipShape = RoundedCornerShape(14.dp)
+    val tipBg = if (D.isDark) Color(0xB3303835) else Color(0xBFE7ECE9)
+    val tipBorder = if (D.isDark) Color(0x2EFFFFFF) else Color(0xCCFFFFFF)
+    val tipValueColor = if (D.isDark) D.onStage else D.ink
+    val tipSubColor = if (D.isDark) D.onStage2 else D.ink2
+    val tipGapPx = with(LocalDensity.current) { 5.dp.roundToPx() }
     Row(
         modifier.fillMaxWidth().height(maxHeight.dp),
         verticalAlignment = Alignment.Bottom,
@@ -276,17 +305,105 @@ fun BarsRow(
     ) {
         values.forEachIndexed { i, v ->
             val frac = if (hi <= 0f) 0.04f else (v / hi).coerceIn(0.04f, 1f)
-            val on = i == values.lastIndex
+            val active = selected == i || (selected == null && i == values.lastIndex)
             Box(
                 Modifier
                     .weight(1f)
-                    .height((maxHeight * frac).dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(if (on) color else dim.copy(alpha = 0.55f))
-            )
+                    .fillMaxHeight()
+                    .clickable { selected = if (selected == i) null else i },
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height((maxHeight * frac).dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(if (active) color else dim.copy(alpha = 0.55f))
+                ) {
+                    if (selected == i) {
+                        Popup(
+                        popupPositionProvider = BarTipPositionProvider(tipGapPx),
+                        onDismissRequest = { selected = null },
+                        properties = PopupProperties(focusable = true)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .clip(tipShape)
+                                .background(tipBg)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = if (D.isDark) 0.10f else 0.48f),
+                                            Color.White.copy(alpha = 0.02f)
+                                        )
+                                    )
+                                )
+                                .border(1.dp, tipBorder, tipShape)
+                                .padding(horizontal = 11.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            labels.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { title ->
+                                Text(
+                                    title,
+                                    color = tipSubColor,
+                                    fontSize = 9.5.sp,
+                                    lineHeight = 13.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            Text(
+                                formatBarValue(v, valueDecimals, valueSuffix),
+                                color = tipValueColor,
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            supportText?.invoke(i)?.takeIf { it.isNotBlank() }?.let { extra ->
+                                Text(
+                                    extra,
+                                    color = tipSubColor,
+                                    fontSize = 9.5.sp,
+                                    lineHeight = 13.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                }
+            }
         }
     }
 }
+
+/** 气泡优先贴在对应柱体顶部上方；横向尽量居中，并避免超出屏幕。 */
+private class BarTipPositionProvider(private val gapPx: Int) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width - gapPx).coerceAtLeast(gapPx)
+        val x = (anchorBounds.left + anchorBounds.width / 2 - popupContentSize.width / 2)
+            .coerceIn(gapPx, maxX)
+        val aboveY = anchorBounds.top - popupContentSize.height - gapPx
+        val y = if (aboveY >= gapPx) {
+            aboveY
+        } else {
+            anchorBounds.bottom + gapPx
+        }
+        return IntOffset(x, y)
+    }
+}
+
+private fun formatBarValue(value: Float, decimals: Int, suffix: String): String =
+    if (decimals <= 0) {
+        "${value.toInt()}$suffix"
+    } else {
+        String.format(Locale.CHINA, "%.${decimals}f%s", value, suffix)
+    }
 
 data class MiniSpec(val icon: Int, val value: String, val unit: String, val label: String)
 
