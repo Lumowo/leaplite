@@ -78,6 +78,10 @@ data class Ui(
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val repo = Repo.get(app)
+
+    /** 带缓存的静默刷新连续失败轮数：第一次后台失败不打扰，连续失败再提示。 */
+    private var stateFailStreak = 0
+
     private val _st = MutableStateFlow(
         Ui(
             loggedIn = repo.loggedIn(),
@@ -296,6 +300,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             awayDelaySec = repo.store.awayDelaySec
             )
         }
+        repo.cachedState()?.let { (cached, at) ->
+            _st.update { it.copy(state = cached, updatedAt = at) }
+        }
         if (repo.loggedIn()) {
             // 后台值守在人没开 App 的时候续过，回来一句话都看不到，容易以为"到底续没续"
             runCatching {
@@ -336,19 +343,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (spinner && _st.value.loading) return
         viewModelScope.launch {
             if (spinner) _st.update { it.copy(loading = true) }
-            val s = loadState()
-            // 手动刷一次也留痕：成功记一条，失败已经在 loadState 里记过了
+            val result = loadStateWithRetry()
+            val s = result.getOrNull()
+            // 手动刷成功留痕；失败按是否有旧缓存、是否连续失败决定提示强度
             if (spinner && s != null) op("read", "刷新车况", 1)
+            if (s == null) handleRefreshFailure(result.exceptionOrNull(), manual = spinner)
             if (spinner) _st.update { it.copy(loading = false) }
-            // 失败时 loadState 已经挂了红色错误条，这里只补成功反馈
             if (report && s != null) say("车况已更新")
         }
     }
 
-    /** 真读一次车况并落库、落缓存；返回这次读到的状态，供指令核对用。 */
+    /** 弱网、云端限流或 T-BOX 休眠时，给车况读取两次短退避重试；登录/参数类错误不重试。 */
+    private suspend fun loadStateWithRetry(): Result<CarState> {
+        var result = loadStateResult()
+        val backoffMs = longArrayOf(900L, 2200L)
+        var attempt = 0
+        while (
+            attempt < backoffMs.size &&
+            result.isFailure &&
+            isTransientStateError(result.exceptionOrNull())
+        ) {
+            delay(backoffMs[attempt])
+            result = loadStateResult()
+            attempt++
+        }
+        return result
+    }
+
+    /** 指令后的即时核对仍走单次读取，避免和指令自身的等待/重试叠加成更长卡顿。 */
     private suspend fun loadState(): CarState? {
+        val result = loadStateResult()
+        result.exceptionOrNull()?.let(::reportStateFailure)
+        return result.getOrNull()
+    }
+
+    /** 真读一次车况并落库、落缓存；成功后更新内存状态和本机账本。 */
+    private suspend fun loadStateResult(): Result<CarState> {
         val out = runCatching { repo.state() }
         out.onSuccess { s ->
+            stateFailStreak = 0
             // 每次读到车况就写一条当天快照，月度账本靠它算里程与充电量
             Ledger.record(getApplication(), repo.vin(), s.odometer, s.soc, s.charging, s.chargeKw)
             // 预热开关=车端真实加热状态；加热停了，上次"关不掉"的记录也跟着清掉
@@ -369,12 +402,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
-        out.onFailure { e ->
-            val m = e.message ?: "读取失败"
-            fail(m)
-            op("read", "读取车况", 0, m)
+        return out
+    }
+
+    private fun handleRefreshFailure(e: Throwable?, manual: Boolean) {
+        val message = e?.message ?: "读取失败"
+        val hasCache = _st.value.state != null
+        val transient = isTransientStateError(e)
+        stateFailStreak += 1
+
+        when {
+            // 没有旧数据可展示，或登录/签名/参数类错误：保留明确红条和操作记录。
+            !hasCache || !transient -> reportStateFailure(e)
+            manual -> {
+                say("暂时连不上车辆，仍显示上次车况")
+                op("read", "读取车况", 0, message)
+            }
+            // 后台静默刷新第一次失败不弹条，避免 T-BOX 休眠时反复覆盖其他提示。
+            stateFailStreak >= 2 -> {
+                say("车辆云端暂时无响应，仍显示上次车况")
+                op("read", "读取车况", 0, message)
+            }
         }
-        return out.getOrNull()
+    }
+
+    private fun reportStateFailure(e: Throwable?) {
+        val message = e?.message ?: "读取失败"
+        fail(message)
+        op("read", "读取车况", 0, message)
+    }
+
+    private fun isTransientStateError(e: Throwable?): Boolean {
+        if (e == null) return false
+        if (e is java.io.IOException) return true
+        val message = e.message.orEmpty()
+        return message.contains("30235") ||
+            listOf(
+                "超时", "网络", "连接", "无法连接", "无响应", "未响应",
+                "不在线", "离线", "休眠", "timeout", "connect", "network",
+                "unreachable", "502", "503", "504"
+            ).any { message.contains(it, ignoreCase = true) }
     }
 
     /** 回到前台时用：车况比 maxAgeMs 旧才去读，避免每次切回都打云端。 */
@@ -489,6 +556,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
                 sessions = Ledger.sessions(getApplication(), repo.vin())
             )
+        }
+        repo.cachedState()?.let { (cached, at) ->
+            _st.update { it.copy(state = cached, updatedAt = at) }
         }
         say("已切换到 ${v.name}")
         op("setting", "切换车辆 → ${v.name}", 1)

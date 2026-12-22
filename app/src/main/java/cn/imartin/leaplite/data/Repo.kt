@@ -209,6 +209,9 @@ class Repo private constructor(ctx: Context) {
             throw IllegalStateException("读取车况失败：${msg(r)}")
         }
         val st = CarState.parse(r)
+        if (r.optInt("code") == 0) {
+            store.saveCarStateCache(v, r.toString(), System.currentTimeMillis())
+        }
         store.wSoc = st.soc?.toInt() ?: -1
         store.wRange = st.range?.toInt() ?: -1
         store.wLocked = st.locked == true
@@ -232,6 +235,13 @@ class Repo private constructor(ctx: Context) {
         }
         st
     }
+
+    /** 上次云端明确返回成功的车况；弱网或 T-BOX 休眠时先展示它。 */
+    fun cachedState(): Pair<CarState, Long>? = runCatching {
+        val (json, at) = store.cachedCarState(s.vin) ?: return null
+        if (at <= 0L) return null
+        CarState.parse(JSONObject(json)) to at
+    }.getOrNull()
 
     // ---------- 本地车况历史 ----------
 

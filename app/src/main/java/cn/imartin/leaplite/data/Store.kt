@@ -43,12 +43,38 @@ class Store(ctx: Context) {
     }
 
     fun clearSession() {
+        val vin = sp.getString("vin", null)
         sp.edit()
             .remove("phone").remove("token").remove("tokenAt").remove("refreshToken").remove("accountId")
             .remove("carToken").remove("carTokenAt").remove("r2").remove("r3")
             .remove("vin").remove("carType").remove("carName").remove("pin")
+            .also { ed ->
+                if (!vin.isNullOrBlank()) {
+                    ed.remove(stateJsonKey(vin)).remove(stateAtKey(vin))
+                }
+            }
             .apply()
     }
+
+    // ---- 最近一次成功车况：弱网/T-BOX 休眠时先展示旧值 ----
+
+    fun cachedCarState(vin: String?): Pair<String, Long>? {
+        val id = vin?.takeIf { it.isNotBlank() } ?: return null
+        val json = sp.getString(stateJsonKey(id), null) ?: return null
+        val at = sp.getLong(stateAtKey(id), 0L)
+        return json to at
+    }
+
+    fun saveCarStateCache(vin: String, json: String, at: Long) {
+        if (vin.isBlank()) return
+        sp.edit()
+            .putString(stateJsonKey(vin), json)
+            .putLong(stateAtKey(vin), at)
+            .apply()
+    }
+
+    private fun stateJsonKey(vin: String) = "stateJson_$vin"
+    private fun stateAtKey(vin: String) = "stateAt_$vin"
 
     var remindEnabled: Boolean
         get() = sp.getBoolean("remindEnabled", false)
