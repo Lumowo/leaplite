@@ -29,8 +29,8 @@ android {
         applicationId = "cn.imartin.leaplite"
         minSdk = 26
         targetSdk = 35
-        versionCode = 57
-        versionName = "1.60"
+        versionCode = 60
+        versionName = "1.63"
         resourceConfigurations += setOf("zh", "en")
     }
 
