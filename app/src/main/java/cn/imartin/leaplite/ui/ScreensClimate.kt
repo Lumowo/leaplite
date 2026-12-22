@@ -508,38 +508,50 @@ private fun RoundStep(text: String, enabled: Boolean = true, size: Int = 40, onC
 
 @Composable
 fun ComfortScreen(s: CarState?, vm: MainViewModel) {
+    val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(
+        vm.repo.s.carType,
+        vm.repo.s.carName,
+        s
+    )
+    val spec = capabilities.model
+    val showRearClimate = capabilities.showRearClimate
+
     Screen {
         VCard(pad = 14) {
             Text(
-                "主/副驾座椅、方向盘、后视镜和除霜控制已统一放在「空调」页；这里只保留后排与选装座椅状态。",
+                if (showRearClimate || spec.thirdRow) {
+                    "主/副驾座椅、方向盘、后视镜和除霜控制已统一放在「空调」页；这里只保留后排座椅状态。"
+                } else {
+                    "这台 ${spec.code} 的主/副驾座椅加热通风，以及方向盘、后视镜和除霜控制，已统一放在「空调」页。"
+                },
                 style = T.cap.copy(fontSize = 12.sp, lineHeight = 18.sp),
                 color = D.ink2
             )
         }
 
-        Gap(9)
-        val spec = cn.imartin.leaplite.data.CarModel.of(vm.repo.s.carType, vm.repo.s.carName)
-        VCard(pad = 14) {
-            CardHead("二排座椅", "${spec.seatText} · 按车支持", big = true)
-            VRow("二排左侧加热", R.drawable.ic_v_seat, first = true) {
-                Text(levelText((s?.raw?.get("1879") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
+        if (showRearClimate) {
+            Gap(9)
+            VCard(pad = 14) {
+                CardHead("二排加热 / 通风", "${spec.seatText} · 按配置显示", big = true)
+                VRow("二排左侧加热", R.drawable.ic_v_seat, first = true) {
+                    Text(levelText((s?.raw?.get("1879") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
+                }
+                VRow("二排右侧加热", R.drawable.ic_v_seat) {
+                    Text(levelText((s?.raw?.get("1880") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
+                }
+                VRow("二排左侧通风", R.drawable.ic_v_wind) {
+                    Text(levelText((s?.raw?.get("3727") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
+                }
+                VRow("二排右侧通风", R.drawable.ic_v_wind) {
+                    Text(levelText((s?.raw?.get("3728") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "档位为 0 表示功能关闭；若车辆没有对应选装，云端可能不会回报该信号。",
+                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                    color = D.ink3
+                )
             }
-            VRow("二排右侧加热", R.drawable.ic_v_seat) {
-                Text(levelText((s?.raw?.get("1880") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
-            }
-            VRow("二排左侧通风", R.drawable.ic_v_wind) {
-                Text(levelText((s?.raw?.get("3727") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
-            }
-            VRow("二排右侧通风", R.drawable.ic_v_wind) {
-                Text(levelText((s?.raw?.get("3728") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (spec.thirdRow) "这台车的二排加热和三排共用一路数据，读到 0 就是没选装座椅加热。"
-                else "二排加热 / 通风是选装件，读到 0 就是这台车没这项配置。",
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                color = D.ink3
-            )
         }
 
         // 三排：只有六座 / 七座车才有（C16），五座车（C10 / C11 / B10）直接不显示这一块

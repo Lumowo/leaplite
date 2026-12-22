@@ -609,6 +609,8 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
     val s = st.state
     val cur = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
     val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(cur, s)
+    val hasRearSeatStatus = capabilities.showRearClimate || capabilities.thirdRow
+    val seatRoute = if (hasRearSeatStatus) "comfort" else "climate"
     Screen {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
@@ -683,7 +685,11 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         // 2×3 图标网格
         TileGrid(
             listOf(
-                Triple(R.drawable.ic_v_seat, "座椅状态", "加热与选装状态") to "comfort",
+                Triple(
+                    R.drawable.ic_v_seat,
+                    "座椅控制",
+                    if (hasRearSeatStatus) "后排与前排状态" else "加热通风控制"
+                ) to seatRoute,
                 Triple(R.drawable.ic_v_shield, "安全", "监控·照片") to "safety",
                 Triple(R.drawable.ic_v_bell, "离车提醒", "门锁车窗") to "remind",
                 Triple(R.drawable.ic_v_clock, "自动化", "定时备车") to "automate",
