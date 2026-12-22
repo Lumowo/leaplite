@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.data.Ledger
@@ -61,17 +62,17 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         if (total <= 0) "还没有记录" else "本机共 $total 条",
-                        style = T.h2.copy(fontSize = 17.sp),
+                        style = T.h2.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                         color = D.ink
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         when {
                             total <= 0 -> "车控、刷新、改设置、登录都会在这里留一条"
                             st.ops.isEmpty() -> "这个列表还没读出来，点「重读」"
                             else -> "最近 ${st.ops.size} 条 · 最近一次 ${opTime(st.ops.first().ts)}"
                         },
-                        style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.sp),
+                        style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                         color = D.ink3
                     )
                 }
@@ -83,27 +84,27 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
                         .clip(CircleShape)
                         .background(D.accentSoft)
                         .pressable { vm.reloadOps() }
-                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
             if (bad > 0) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "$bad 条失败或未确认，点下面「只看异常」看是哪些",
-                    style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.sp),
+                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                     color = D.warn
                 )
             }
         }
 
-        Gap(10)
+        Gap(9)
         Seg(
             listOf("全部 ${st.ops.size}", "只看异常 $bad"),
             if (onlyBad) 1 else 0
         ) { i -> onlyBad = i == 1 }
 
-        Gap(10)
-        VCard(pad = 13) {
+        Gap(9)
+        VCard(pad = 14) {
             CardHead("记录明细", if (onlyBad) "只看异常 · ${rows.size} 条" else "${rows.size} 条")
             if (rows.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
@@ -127,7 +128,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
         }
 
         if (st.ops.isNotEmpty()) {
-            Gap(10)
+            Gap(9)
             Text(
                 "清空只删本机这张表，车和云端都不受影响。记录随月度账本一起导出 CSV。",
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
@@ -136,7 +137,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
             Spacer(Modifier.height(10.dp))
             Btn("清空操作记录", primary = false) { askClear = true }
         }
-        Gap(14)
+        Gap(9)
     }
 
     if (askClear) {
@@ -163,7 +164,7 @@ private fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit, onCopy: () -> 
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .pressable { onTap() }
-            .padding(vertical = 9.dp)
+            .padding(vertical = 11.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -174,7 +175,7 @@ private fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit, onCopy: () -> 
             )
             Text(
                 o.label,
-                style = T.cap.copy(fontSize = 12.5.sp),
+                style = T.cap.copy(fontSize = 12.sp),
                 color = D.ink,
                 modifier = Modifier.weight(1f)
             )
@@ -192,7 +193,7 @@ private fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit, onCopy: () -> 
             Spacer(Modifier.height(7.dp))
             Text(
                 opKind(o.kind) + (if (o.detail.isNullOrBlank()) "" else " · ${o.detail}"),
-                style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.sp),
+                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                 color = D.ink2
             )
             Spacer(Modifier.height(9.dp))
@@ -212,7 +213,7 @@ private fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit, onCopy: () -> 
                             cm.setPrimaryClip(android.content.ClipData.newPlainText("轻驭", line))
                             onCopy()
                         }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
                 )
             }
         }

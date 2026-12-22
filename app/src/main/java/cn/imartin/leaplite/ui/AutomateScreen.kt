@@ -20,7 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.data.Prep
 import cn.imartin.leaplite.data.Scene
 import cn.imartin.leaplite.vm.MainViewModel
@@ -35,27 +37,35 @@ fun AutomateScreen(st: Ui, vm: MainViewModel) {
     val actions = Scene.ACTIONS
 
     Screen {
-        Text("自动化", style = T.h1, color = D.ink)
-        Gap(4)
-        Text("位置场景用车辆坐标触发；定时备车按时间本地触发。", style = T.cap, color = D.ink3)
-        Gap(16)
+        Text(
+            "自动化",
+            style = T.h1.copy(
+                fontSize = 18.sp,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = D.ink
+        )
+        Gap(3)
+        Text("位置场景用车辆坐标触发；定时备车按时间本地触发。", style = T.cap.copy(fontSize = 11.5.sp), color = D.ink3)
+        Gap(9)
 
         PrepSection(st, vm)
 
-        Gap(24)
+        Gap(9)
         Text("位置场景", style = T.h2, color = D.ink)
         Gap(4)
         Text("用车辆自己的坐标判断进驻，不需要手机定位权限。", style = T.cap, color = D.ink3)
-        Gap(14)
+        Gap(9)
 
         SectionTitle("已建场景")
         if (st.scenes.isEmpty()) {
-            CardBox(pad = 16) {
+            CardBox(pad = 14) {
                 Text("还没有场景。下面用车辆当前位置建一个，比如“家”或“公司”。", style = T.cap, color = D.ink2)
             }
         } else {
             st.scenes.forEach { sc ->
-                CardBox(pad = 16) {
+                CardBox(pad = 14) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(sc.name, style = T.bodyM, color = D.ink)
@@ -69,7 +79,7 @@ fun AutomateScreen(st: Ui, vm: MainViewModel) {
                         }
                         PillToggle(checked = sc.enabled) { vm.toggleScene(sc.id, it) }
                     }
-                    Gap(10)
+                    Gap(9)
                     Seg(actions.map { Scene.label(it) }, actions.indexOf(sc.action)) {
                         vm.updateScene(sc.id, actions[it], sc.radius)
                     }
@@ -81,17 +91,17 @@ fun AutomateScreen(st: Ui, vm: MainViewModel) {
                             color = D.warn,
                             modifier = Modifier
                                 .clickable { vm.deleteScene(sc.id) }
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
                         )
                     }
                 }
-                Gap(10)
+                Gap(9)
             }
         }
 
-        Gap(10)
+        Gap(9)
         SectionTitle("最近触发")
-        CardBox(pad = 16) {
+        CardBox(pad = 14) {
             if (st.sceneLogs.isEmpty()) {
                 Text(
                     "还没有触发记录。车开进圈里并停稳后，这里会留一条，最多存 10 条。",
@@ -114,17 +124,17 @@ fun AutomateScreen(st: Ui, vm: MainViewModel) {
             }
         }
 
-        Gap(10)
+        Gap(9)
         SectionTitle("新建场景")
-        CardBox(pad = 16) {
+        CardBox(pad = 14) {
             InputField("名称", name, placeholder = "家 / 公司 / 学校") { name = it }
-            Gap(12)
+            Gap(9)
             Text("半径", style = T.cap, color = D.ink3)
             Seg(radii.map { "$it 米" }, radiusIdx) { radiusIdx = it }
-            Gap(10)
+            Gap(9)
             Text("进场动作", style = T.cap, color = D.ink3)
             Seg(actions.map { Scene.label(it) }, actionIdx) { actionIdx = it }
-            Gap(14)
+            Gap(9)
             Btn("用车辆当前位置创建") { vm.addScene(name, radii[radiusIdx], actions[actionIdx]) }
             Gap(8)
             Text(
@@ -133,7 +143,7 @@ fun AutomateScreen(st: Ui, vm: MainViewModel) {
                 color = D.ink3
             )
         }
-        Gap(20)
+        Gap(9)
         EmptyHint("坐标坐标系 GCJ-02，与高德一致")
     }
 }
@@ -149,13 +159,13 @@ private fun PrepSection(st: Ui, vm: MainViewModel) {
 
     SectionTitle("定时备车")
     if (st.prep.isEmpty()) {
-        CardBox(pad = 16) {
+        CardBox(pad = 14) {
             Text("还没有计划。设一条工作日早上 7:30 的，出门前车里就是合适温度。", style = T.cap, color = D.ink2)
         }
-        Gap(10)
+        Gap(9)
     } else {
         st.prep.forEach { p ->
-            CardBox(pad = 16) {
+            CardBox(pad = 14) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(Prep.time(p), style = T.h2, color = D.ink)
@@ -189,11 +199,11 @@ private fun PrepSection(st: Ui, vm: MainViewModel) {
                     )
                 }
             }
-            Gap(10)
+            Gap(9)
         }
     }
 
-    CardBox(pad = 16) {
+    CardBox(pad = 14) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 InputField("小时", hour) {
@@ -207,7 +217,7 @@ private fun PrepSection(st: Ui, vm: MainViewModel) {
                 }
             }
         }
-        Gap(12)
+        Gap(9)
         Text("重复", style = T.cap, color = D.ink3)
         Gap(6)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -221,20 +231,20 @@ private fun PrepSection(st: Ui, vm: MainViewModel) {
                         .clickable {
                             days = if (d in days) days - d else days + d
                         }
-                        .padding(vertical = 9.dp),
+                        .padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(label, style = T.capM, color = if (d in days) D.onAccent else D.ink2)
                 }
             }
         }
-        Gap(12)
+        Gap(9)
         Text("空调温度", style = T.cap, color = D.ink3)
         Seg(temps.map { "$it℃" }, tempIdx) { tempIdx = it }
-        Gap(10)
+        Gap(9)
         Text("主驾座椅加热", style = T.cap, color = D.ink3)
         Seg(listOf("关", "1 档", "2 档", "3 档"), heat) { heat = it }
-        Gap(14)
+        Gap(9)
         Btn("保存备车计划") {
             val h = hour.toIntOrNull() ?: 7
             val m = minute.toIntOrNull() ?: 30

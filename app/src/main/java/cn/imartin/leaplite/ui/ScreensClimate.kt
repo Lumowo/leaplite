@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.R
@@ -71,46 +72,49 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
     }
 
     Screen {
+        // 头部：图标 + 标题/车内温度，右侧除霜快捷开关
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            VIcon(R.drawable.ic_v_wind, 20, if (on) D.accent else D.ink3)
-            Spacer(Modifier.width(9.dp))
+            VIcon(R.drawable.ic_v_wind, 27, if (on) D.accent else D.ink3)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("空调", style = T.h1.copy(fontSize = 19.sp), color = D.ink)
+                Text(
+                    "空调",
+                    style = T.h1.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 23.sp,
+                        letterSpacing = (-0.2).sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = D.ink
+                )
                 Spacer(Modifier.height(3.dp))
                 Text(
                     if (on) "运行中 · 车内 ${n1(s?.inTemp)}°" else "已关闭 · 车内 ${n1(s?.inTemp)}°",
-                    style = T.micro.copy(fontSize = 11.sp),
+                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
                     color = D.ink3
                 )
                 StaleLine(st.updatedAt)
             }
-            Text(
-                "一键除霜",
-                style = T.capM.copy(fontSize = 13.sp),
-                color = D.accent,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .pressable { vm.acPreset("defrost") }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            )
         }
-        Gap(12)
+        Gap(9)
 
-        // 温度环 = 开关
-        HeroCard(pad = 16) {
+        // 温度主卡：圆环负责开关，两侧步进负责调温；风量在下方专门控制，避免重复指标
+        VCard(pad = 14) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                RoundStep("−", enabled = temp > 16) { if (temp > 16) { temp -= 1; live() } }
-                Spacer(Modifier.width(10.dp))
+                RoundStep("−", enabled = temp > 16, size = 40) {
+                    if (temp > 16) { temp -= 1; live() }
+                }
+                Spacer(Modifier.width(12.dp))
                 RingGauge(
                     ratio = (temp - 16) / 16f,
-                    size = 142,
-                    stroke = 10,
-                    color = if (on) D.accent else D.ink3.copy(alpha = 0.55f),
-                    track = dimTrack,
+                    size = 96,
+                    stroke = 8,
+                    color = if (on) D.accent else D.ink3.copy(alpha = 0.45f),
+                    track = D.line,
                     modifier = Modifier.pressable {
                         if (on) vm.acOff() else apply()
                     }
@@ -119,194 +123,159 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 "$temp",
-                                style = T.display.copy(fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-1.8).sp),
-                                color = if (on) D.onStage else D.onStage2
+                                style = T.display.copy(fontSize = 27.sp, lineHeight = 31.sp, letterSpacing = (-1.4).sp),
+                                color = if (on) D.ink else D.ink3
                             )
                             Text(
                                 "°",
-                                style = T.h2,
-                                color = D.onStage2,
-                                modifier = Modifier.padding(bottom = 10.dp)
+                                style = T.h2.copy(fontSize = 15.sp),
+                                color = D.ink3,
+                                modifier = Modifier.padding(bottom = 7.dp)
                             )
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(if (on) D.accent else D.ink3)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                if (on) "运行中" else "已关闭",
-                                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.4.sp),
-                                color = if (on) D.accent else D.ink3
-                            )
-                        }
-                        if (!on) {
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                "上次设定 $startTemp°",
-                                style = T.micro.copy(fontSize = 9.sp, letterSpacing = 0.sp),
-                                color = D.ink3
-                            )
-                        }
+                        Text(
+                            if (on) "运行中" else "已关闭",
+                            style = T.micro.copy(fontSize = 9.5.sp, letterSpacing = 0.3.sp),
+                            color = if (on) D.accent else D.ink3
+                        )
                     }
                 }
-                Spacer(Modifier.width(10.dp))
-                RoundStep("+", enabled = temp < 32) { if (temp < 32) { temp += 1; live() } }
+                Spacer(Modifier.width(12.dp))
+                RoundStep("+", enabled = temp < 32, size = 40) {
+                    if (temp < 32) { temp += 1; live() }
+                }
             }
             Spacer(Modifier.height(10.dp))
-            Text(
-                if (on) "轻点圆环即可关闭空调" else "轻点圆环即可开启空调",
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.3.sp),
-                color = if (on) D.ink3 else D.accent,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(D.hairline))
-            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+            Spacer(Modifier.height(9.dp))
             MiniStats(
                 listOf(
-                    MiniSpec(R.drawable.ic_v_wind, if (on) "${s?.fan ?: fan}" else "—", if (on) "档" else "", "风量"),
                     MiniSpec(R.drawable.ic_v_temp, n1(s?.inTemp), "°", "车内温度"),
                     MiniSpec(R.drawable.ic_v_temp, if (on) n0(s?.acTemp) else "$startTemp", "°", "主驾设定"),
                     MiniSpec(R.drawable.ic_v_temp, if (on) n1(s?.acTempPass) else "—", "°", "副驾设定")
                 ),
-                tint = D.ink3,
-                onDark = true
+                tint = D.accent
             )
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (s?.defrost == true) "前挡除霜中 · 风量自动拉满" else "前挡除霜未开启",
-                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.2.sp),
-                    color = if (s?.defrost == true) D.accent else D.ink3,
-                    modifier = Modifier.weight(1f)
-                )
-                if (s?.defrost == true) {
-                    Text(
-                        "关闭除霜",
-                        style = T.micro.copy(fontSize = 11.sp),
-                        color = D.accent,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .pressable { vm.defrost(false) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
         }
-        Gap(10)
+        Gap(9)
 
         // 模式 + 风量
-        VCard(pad = 13) {
-            CardHead("出风与风量", if (on) modeName(mode) else "空调关闭")
+        VCard(pad = 14) {
+            CardHead("出风与风量", if (on) modeName(mode) else "空调关闭", big = true)
             Seg(listOf("制冷", "制热", "换气", "自动"), mode) { mode = it; live() }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundStep("−", enabled = fan > 1) { if (fan > 1) { fan -= 1; live() } }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                RoundStep("−", enabled = fan > 1, size = 42) { if (fan > 1) { fan -= 1; live() } }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text("$fan", style = T.num.copy(fontSize = 22.sp), color = if (on) D.ink else D.ink3)
+                        Text("$fan", style = T.num.copy(fontSize = 21.sp), color = if (on) D.ink else D.ink3)
                         Text(
                             " / 7 档",
-                            style = T.cap,
+                            style = T.cap.copy(fontSize = 12.sp),
                             color = D.ink3,
                             modifier = Modifier.padding(bottom = 2.dp)
                         )
                     }
-                    Spacer(Modifier.height(7.dp))
-                    LevelBar(if (on) fan else 0, total = 7, width = 176)
+                    Spacer(Modifier.height(8.dp))
+                    FanBars(if (on) fan else 0, total = 7, modifier = Modifier.fillMaxWidth())
                 }
-                RoundStep("+", enabled = fan < 7) { if (fan < 7) { fan += 1; live() } }
+                RoundStep("+", enabled = fan < 7, size = 42) { if (fan < 7) { fan += 1; live() } }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             Seg(listOf("外循环", "内循环"), if (recirc) 1 else 0) { recirc = it == 1; live() }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Btn(if (on) "按当前设置下发" else "开启并下发", primary = true) { apply() }
         }
-        Gap(10)
+        Gap(9)
 
-        // 一键模式
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            QuickTile(
-                R.drawable.ic_v_bolt,
-                if (s?.fastCool == true) "降温中" else "极速降温",
-                Modifier.weight(1f),
-                hot = s?.fastCool == true
-            ) { vm.acPreset("cool") }
-            QuickTile(
-                R.drawable.ic_v_temp,
-                if (s?.fastHeat == true) "升温中" else "极速升温",
-                Modifier.weight(1f),
-                hot = s?.fastHeat == true
-            ) { vm.acPreset("heat") }
+        // 高频场景：四列等宽入口，避免 2×2 按钮把卡片撑得过高
+        VCard(pad = 14) {
+            CardHead("快捷场景", big = true)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SceneGridButton(
+                    R.drawable.ic_v_bolt,
+                    if (s?.fastCool == true) "降温中" else "极速降温",
+                    active = s?.fastCool == true,
+                    modifier = Modifier.weight(1f)
+                ) { vm.acPreset("cool") }
+                SceneGridButton(
+                    R.drawable.ic_v_temp,
+                    if (s?.fastHeat == true) "升温中" else "极速升温",
+                    active = s?.fastHeat == true,
+                    modifier = Modifier.weight(1f)
+                ) { vm.acPreset("heat") }
+                SceneGridButton(
+                    R.drawable.ic_v_wind,
+                    "快速除味",
+                    modifier = Modifier.weight(1f)
+                ) { vm.acPreset("odor") }
+                SceneGridButton(
+                    R.drawable.ic_v_defrost,
+                    if (s?.defrost == true) "除霜中" else "前挡除霜",
+                    active = s?.defrost == true,
+                    modifier = Modifier.weight(1f)
+                ) { vm.defrost(s?.defrost != true) }
+            }
+            Spacer(Modifier.height(9.dp))
+            Text(
+                "极速降温 / 升温由车端执行，部分状态不会回读。",
+                style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp),
+                color = D.ink3
+            )
         }
         Gap(9)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            QuickTile(R.drawable.ic_v_wind, "快速除味", Modifier.weight(1f)) { vm.acPreset("odor") }
-            QuickTile(
-                R.drawable.ic_v_defrost,
-                if (s?.defrost == true) "除霜中" else "前挡除霜",
-                Modifier.weight(1f),
-                hot = s?.defrost == true
-            ) { vm.defrost(s?.defrost != true) }
-        }
-        Gap(10)
 
-        // 座舱设置
-        VCard(pad = 13) {
-            CardHead("座舱设置", "点档位直接下发")
-            VRow("主驾座椅加热", R.drawable.ic_v_seat, first = true) {
-                LevelSeg(s?.seatHeatDriver ?: 0) { vm.seat("driver", it, true) }
+        // 座舱舒适：主/副驾档位并排，加热类开关用两列网格，减少长列表的零碎感
+        VCard(pad = 14) {
+            CardHead("座舱舒适", "点档位直接下发", big = true)
+            SeatClimateCard(
+                title = "主驾",
+                heat = s?.seatHeatDriver ?: 0,
+                vent = s?.seatVentDriver ?: 0,
+                onHeat = { vm.seat("driver", it, true) },
+                onVent = { vm.seat("driver", it, false) }
+            )
+            Spacer(Modifier.height(9.dp))
+            SeatClimateCard(
+                title = "副驾",
+                heat = s?.seatHeatPass ?: 0,
+                vent = s?.seatVentPass ?: 0,
+                onHeat = { vm.seat("copilot", it, true) },
+                onVent = { vm.seat("copilot", it, false) }
+            )
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                ClimateToggleCell("方向盘加热", s?.steeringHeat == true, Modifier.weight(1f)) {
+                    vm.steeringHeat(it)
+                }
+                ClimateToggleCell("后视镜加热", s?.mirrorHeat == true, Modifier.weight(1f)) {
+                    vm.mirrorHeat(it)
+                }
             }
-            VRow("主驾座椅通风", R.drawable.ic_v_wind) {
-                LevelSeg(s?.seatVentDriver ?: 0) { vm.seat("driver", it, false) }
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                ClimateToggleCell(
+                    "后风挡加热",
+                    s?.rearHeat == true || s?.mirrorHeat == true,
+                    Modifier.weight(1f)
+                ) { vm.mirrorHeat(it) }
+                ClimateToggleCell("前挡除霜", s?.defrost == true, Modifier.weight(1f)) {
+                    vm.defrost(it)
+                }
             }
-            VRow("副驾座椅加热", R.drawable.ic_v_seat) {
-                LevelSeg(s?.seatHeatPass ?: 0) { vm.seat("copilot", it, true) }
-            }
-            VRow("副驾座椅通风", R.drawable.ic_v_wind) {
-                LevelSeg(s?.seatVentPass ?: 0) { vm.seat("copilot", it, false) }
-            }
-            VRow("方向盘加热", R.drawable.ic_v_gear) {
-                CarToggle("steer", s?.steeringHeat == true) { vm.steeringHeat(it) }
-            }
-            VRow("后视镜加热", R.drawable.ic_v_sun) {
-                CarToggle("mirror", s?.mirrorHeat == true) { vm.mirrorHeat(it) }
-            }
-            VRow("后风挡加热", R.drawable.ic_v_defrost) {
-                Text(
-                    if (s?.rearHeat == true) "加热中" else "未开启",
-                    style = T.cap,
-                    color = if (s?.rearHeat == true) D.accent else D.ink3,
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-                CarToggle("rearwin", s?.rearHeat == true || s?.mirrorHeat == true) { vm.mirrorHeat(it) }
-            }
-            VRow("前挡除霜", R.drawable.ic_v_defrost) {
-                Text(
-                    if (s?.defrost == true) "除霜中" else "未开启",
-                    style = T.cap,
-                    color = if (s?.defrost == true) D.accent else D.ink3,
-                    modifier = Modifier.padding(end = 10.dp)
-                )
-                CarToggle("defrost", s?.defrost == true) { vm.defrost(it) }
-            }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(9.dp))
             Text(
-                "这台车的后风挡和后视镜是同一路加热，开哪个都会一起热。",
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                "后风挡和后视镜是同一路加热，开哪个都会一起热。",
+                style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp),
                 color = D.ink3
             )
         }
 
-        // 出发前预冷
+        // 出发前备车
         if (st.prep.isNotEmpty()) {
-            Gap(10)
-            VCard(pad = 13) {
-                CardHead("出发前备车", "定时开空调")
+            Gap(9)
+            VCard(pad = 14) {
+                CardHead("出发前备车", "定时开空调", big = true)
                 st.prep.take(1).forEach { p ->
                     VRow("${two(p.hh)}:${two(p.mm)} · ${p.temp}°", R.drawable.ic_v_clock, first = true) {
                         Text(
@@ -319,8 +288,135 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 }
             }
         }
-        Gap(14)
-        EmptyHint("极速降温 / 升温车端不回读，属正常现象")
+        Gap(6)
+    }
+}
+
+/** 空调页高频场景入口：图标在上、文案在下，四列等宽。 */
+@Composable
+private fun SceneGridButton(
+    icon: Int,
+    text: String,
+    active: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier
+            .height(72.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) D.accent else D.accentSoft)
+            .pressable { onClick() }
+            .padding(vertical = 9.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(if (active) D.onAccent.copy(alpha = 0.18f) else D.accent.copy(alpha = 0.10f)),
+            contentAlignment = Alignment.Center
+        ) {
+            VIcon(icon, 16, if (active) D.onAccent else D.accent)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text,
+            style = T.capM.copy(fontSize = 11.5.sp, lineHeight = 14.sp),
+            color = if (active) D.onAccent else D.accent,
+            maxLines = 1
+        )
+    }
+}
+
+/** 主/副驾座椅加热通风合并卡，档位条等宽铺满。 */
+@Composable
+private fun SeatClimateCard(
+    title: String,
+    heat: Int,
+    vent: Int,
+    modifier: Modifier = Modifier,
+    onHeat: (Int) -> Unit,
+    onVent: (Int) -> Unit
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(D.bg)
+            .padding(11.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            VIcon(R.drawable.ic_v_seat, 15, D.accent)
+            Spacer(Modifier.width(7.dp))
+            Text(
+                title,
+                style = T.capM.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                color = D.ink,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        SeatLevelRow("加热", heat, onHeat)
+        Spacer(Modifier.height(9.dp))
+        SeatLevelRow("通风", vent, onVent)
+    }
+}
+
+@Composable
+private fun SeatLevelRow(label: String, level: Int, onPick: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            style = T.capM.copy(fontSize = 12.sp),
+            color = D.ink2,
+            modifier = Modifier.width(34.dp)
+        )
+        LevelSeg(level = level, soft = true, modifier = Modifier.weight(1f), onPick = onPick)
+    }
+}
+
+/** 方向盘、后视镜等开关的两列网格单元。 */
+@Composable
+private fun ClimateToggleCell(
+    title: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    onChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier
+            .height(52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(D.bg)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            style = T.capM.copy(fontSize = 12.5.sp),
+            color = D.ink,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+        )
+        CarToggle(title, checked) { onChange(it) }
+    }
+}
+
+/** 风量分段条：随卡片宽度伸缩，避免固定宽度在窄屏上拥挤。 */
+@Composable
+private fun FanBars(level: Int, total: Int, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(total) { i ->
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (i < level) D.accent else D.line)
+            )
+        }
     }
 }
 
@@ -328,9 +424,14 @@ private fun two(v: Int) = if (v < 10) "0$v" else "$v"
 
 private fun levelText(l: Int) = if (l <= 0) "关" else "$l 档"
 
-/** 0 至 3 档的紧凑点选条：点下去先本地置位，云端的档位追上再交还，9 秒没追上就回落。 */
+/** 0 至 3 档的等宽点选条：点下去先本地置位，云端档位追上再交还，9 秒没追上就回落。 */
 @Composable
-private fun LevelSeg(level: Int, onPick: (Int) -> Unit) {
+private fun LevelSeg(
+    level: Int,
+    modifier: Modifier = Modifier,
+    soft: Boolean = false,
+    onPick: (Int) -> Unit
+) {
     var pending by remember { mutableStateOf<Int?>(null) }
     var at by remember { mutableStateOf(0L) }
     LaunchedEffect(level) { if (pending != null && level == pending) pending = null }
@@ -340,16 +441,21 @@ private fun LevelSeg(level: Int, onPick: (Int) -> Unit) {
         pending = null
     }
     val show = pending ?: level
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         for (i in 0..3) {
             val sel = show == i
             Box(
                 Modifier
-                    .padding(start = if (i == 0) 0.dp else 5.dp)
-                    .width(if (i == 0) 33.dp else 26.dp)
-                    .height(29.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (sel) D.accent else D.bg)
+                    .weight(1f)
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(
+                        when {
+                            sel -> D.accent
+                            soft -> D.card
+                            else -> D.bg
+                        }
+                    )
                     .pressable {
                         pending = i
                         at = System.currentTimeMillis()
@@ -358,9 +464,10 @@ private fun LevelSeg(level: Int, onPick: (Int) -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    if (i == 0) "关" else "$i",
-                    style = T.micro.copy(fontSize = 11.sp, letterSpacing = 0.sp),
-                    color = if (sel) D.onAccent else D.ink2
+                    if (i == 0) "关" else "$i 档",
+                    style = T.capM.copy(fontSize = 12.sp, letterSpacing = 0.sp),
+                    color = if (sel) D.onAccent else D.ink2,
+                    maxLines = 1
                 )
             }
         }
@@ -382,10 +489,10 @@ private fun modeOf(i: Int): String = when (i) {
 }
 
 @Composable
-private fun RoundStep(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun RoundStep(text: String, enabled: Boolean = true, size: Int = 40, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(40.dp)
+            .size(size.dp)
             .clip(CircleShape)
             .background(if (enabled) D.card else D.card.copy(alpha = 0.5f))
             .pressable(enabled) { onClick() },
@@ -393,7 +500,7 @@ private fun RoundStep(text: String, enabled: Boolean = true, onClick: () -> Unit
     ) {
         Text(
             text,
-            style = T.h2.copy(fontSize = 20.sp),
+            style = T.h2.copy(fontSize = if (size >= 44) 18.sp else 16.sp),
             color = if (enabled) D.ink else D.ink3.copy(alpha = 0.5f)
         )
     }
@@ -402,70 +509,18 @@ private fun RoundStep(text: String, enabled: Boolean = true, onClick: () -> Unit
 @Composable
 fun ComfortScreen(s: CarState?, vm: MainViewModel) {
     Screen {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            VIcon(R.drawable.ic_v_seat, 20, D.accent)
-            Spacer(Modifier.width(9.dp))
-            // 标题在顶部返回条上，这里只留一句用法说明，不再画一遍"座舱舒适"
+        VCard(pad = 14) {
             Text(
-                "档位 0 为关闭，1 至 3 档递增",
-                style = T.cap.copy(fontSize = 12.sp),
+                "主/副驾座椅、方向盘、后视镜和除霜控制已统一放在「空调」页；这里只保留后排与选装座椅状态。",
+                style = T.cap.copy(fontSize = 12.sp, lineHeight = 18.sp),
                 color = D.ink2
             )
         }
-        Gap(12)
 
-        SeatCard(
-            title = "主驾",
-            heat = s?.seatHeatDriver ?: 0,
-            vent = s?.seatVentDriver ?: 0,
-            onHeat = { l -> vm.seat("driver", l, true) },
-            onVent = { l -> vm.seat("driver", l, false) }
-        )
-        Gap(10)
-        SeatCard(
-            title = "副驾",
-            heat = s?.seatHeatPass ?: 0,
-            vent = s?.seatVentPass ?: 0,
-            onHeat = { l -> vm.seat("copilot", l, true) },
-            onVent = { l -> vm.seat("copilot", l, false) }
-        )
-
-        Gap(10)
-        VCard(pad = 13) {
-            CardHead("方向盘与后视镜")
-            VRow("方向盘加热", R.drawable.ic_v_gear, first = true) {
-                Text(
-                    if (s?.steeringHeat == true) "已开启" else "已关闭",
-                    style = T.cap,
-                    color = if (s?.steeringHeat == true) D.accent else D.ink3,
-                    modifier = Modifier.padding(end = 10.dp)
-                )
-                CarToggle("steer", s?.steeringHeat == true) { vm.steeringHeat(it) }
-            }
-            VRow("后视镜加热", R.drawable.ic_v_sun) {
-                Text(
-                    if (s?.mirrorHeat == true) "已开启" else "已关闭",
-                    style = T.cap,
-                    color = if (s?.mirrorHeat == true) D.accent else D.ink3,
-                    modifier = Modifier.padding(end = 10.dp)
-                )
-                CarToggle("mirror", s?.mirrorHeat == true) { vm.mirrorHeat(it) }
-            }
-            VRow("后风挡加热", R.drawable.ic_v_defrost) {
-                Text(
-                    if (s?.rearHeat == true) "加热中" else "未开启",
-                    style = T.cap,
-                    color = if (s?.rearHeat == true) D.accent else D.ink3,
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-                CarToggle("rearwin", s?.rearHeat == true || s?.mirrorHeat == true) { vm.mirrorHeat(it) }
-            }
-        }
-
-        Gap(10)
+        Gap(9)
         val spec = cn.imartin.leaplite.data.CarModel.of(vm.repo.s.carType, vm.repo.s.carName)
-        VCard(pad = 13) {
-            CardHead("二排座椅", "${spec.seatText} · 按车支持")
+        VCard(pad = 14) {
+            CardHead("二排座椅", "${spec.seatText} · 按车支持", big = true)
             VRow("二排左侧加热", R.drawable.ic_v_seat, first = true) {
                 Text(levelText((s?.raw?.get("1879") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
             }
@@ -489,9 +544,9 @@ fun ComfortScreen(s: CarState?, vm: MainViewModel) {
 
         // 三排：只有六座 / 七座车才有（C16），五座车（C10 / C11 / B10）直接不显示这一块
         if (spec.thirdRow) {
-            Gap(10)
-            VCard(pad = 13) {
-                CardHead("三排座椅", "${spec.seatText} · 按车支持", icon = R.drawable.ic_v_seat)
+            Gap(9)
+            VCard(pad = 14) {
+                CardHead("三排座椅", "${spec.seatText} · 按车支持", icon = R.drawable.ic_v_seat, big = true)
                 VRow("三排左侧加热", R.drawable.ic_v_seat, first = true) {
                     Text(levelText((s?.raw?.get("12276") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
                 }
@@ -505,43 +560,6 @@ fun ComfortScreen(s: CarState?, vm: MainViewModel) {
                     color = D.ink3
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun SeatCard(
-    title: String,
-    heat: Int,
-    vent: Int,
-    onHeat: (Int) -> Unit,
-    onVent: (Int) -> Unit
-) {
-    VCard(pad = 13) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            VIcon(R.drawable.ic_v_seat, 18, D.accent)
-            Spacer(Modifier.width(8.dp))
-            Text(title, style = T.capM.copy(fontSize = 14.sp), color = D.ink, modifier = Modifier.weight(1f))
-            Text(
-                buildString {
-                    if (heat > 0) append("加热 $heat 档")
-                    if (heat > 0 && vent > 0) append(" · ")
-                    if (vent > 0) append("通风 $vent 档")
-                    if (heat == 0 && vent == 0) append("已关")
-                },
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                color = if (heat > 0 || vent > 0) D.accent else D.ink3
-            )
-        }
-        Spacer(Modifier.height(11.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("加热", style = T.cap, color = D.ink3, modifier = Modifier.width(34.dp))
-            Seg(listOf("关", "1", "2", "3"), heat.coerceIn(0, 3)) { onHeat(it) }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("通风", style = T.cap, color = D.ink3, modifier = Modifier.width(34.dp))
-            Seg(listOf("关", "1", "2", "3"), vent.coerceIn(0, 3)) { onVent(it) }
         }
     }
 }

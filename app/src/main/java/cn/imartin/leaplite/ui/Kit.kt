@@ -63,6 +63,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -125,9 +126,9 @@ fun Screen(
 ) {
     val scroll = rememberScrollState()
     val density = LocalDensity.current
-    val triggerPx = with(density) { 76.dp.toPx() }
-    val holdPx = with(density) { 50.dp.toPx() }
-    val maxPullPx = with(density) { 130.dp.toPx() }
+    val triggerPx = with(density) { 64.dp.toPx() }
+    val holdPx = with(density) { 42.dp.toPx() }
+    val maxPullPx = with(density) { 110.dp.toPx() }
     val hiddenY = with(density) { 40.dp.toPx() }
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -155,23 +156,35 @@ fun Screen(
 
     val conn = remember(onRefresh) {
         object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (onRefresh == null || fired) return Offset.Zero
-                // 已经在顶部还往下拉：把这段手势收下来当作下拉量
-                if (available.y > 0f && scroll.value == 0) {
+                // 已在顶部还往下拉：在 pre-scroll 就把这段手势收下来当下拉量，
+                // 避免被子级滚动容器或系统边缘光晕吃掉，导致拉不动
+                if (scroll.value == 0 && available.y > 0f) {
                     val next = (offset.value + available.y * 0.5f).coerceAtMost(maxPullPx)
-                    // 越过阈值的瞬间给一下触感，明确「松手能刷新」
                     if (offset.value < triggerPx && next >= triggerPx) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                     scope.launch { offset.snapTo(next) }
                     return Offset(0f, available.y)
                 }
-                if (available.y < 0f && offset.value > 0f) {
+                // 已有下拉量时往上推：先把下拉收回去
+                if (offset.value > 0f && available.y < 0f) {
+                    val consume = (-available.y).coerceAtMost(offset.value)
+                    scope.launch { offset.snapTo((offset.value - consume).coerceAtLeast(0f)) }
+                    return Offset(0f, -consume)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (onRefresh == null || fired) return Offset.Zero
+                // 兜底：子级滚动后仍有余量往上推时，继续收回下拉量
+                if (offset.value > 0f && available.y < 0f) {
                     val next = (offset.value + available.y * 0.8f).coerceAtLeast(0f)
                     scope.launch { offset.snapTo(next) }
                 }
@@ -197,15 +210,15 @@ fun Screen(
                 .nestedScroll(conn)
                 .verticalScroll(scroll)
                 .graphicsLayer { translationY = offset.value }
-                .padding(horizontal = 20.dp)
-                .padding(top = 10.dp)
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp)
         ) {
             content()
             // 内容一路铺到屏幕最底：只在滚动末尾留出悬浮胶囊的高度，最后一行不会被压住
             Spacer(
                 Modifier
                     .fillMaxWidth()
-                    .height(92.dp)
+                    .height(80.dp)
                     .windowInsetsPadding(WindowInsets.navigationBars)
             )
         }
@@ -383,7 +396,7 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier {
 fun CardBox(
     modifier: Modifier = Modifier,
     dark: Boolean = false,
-    pad: Int = 18,
+    pad: Int = 14,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(D.r)
@@ -410,13 +423,13 @@ fun CardBox(
 @Composable
 fun SectionTitle(t: String, action: String? = null, onAction: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             t,
-            style = T.capM,
-            color = D.ink3,
+            style = T.h2.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
+            color = D.ink,
             modifier = Modifier.weight(1f)
         )
         if (action != null && onAction != null) {
@@ -529,7 +542,7 @@ fun Seg(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (on) D.card else Color.Transparent)
                     .pressable { onSelect(i) }
-                    .padding(vertical = 9.dp),
+                    .padding(vertical = 7.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -570,7 +583,7 @@ fun Btn(text: String, primary: Boolean = true, enabled: Boolean = true, onClick:
                 if (!primary && enabled) Modifier.border(1.dp, D.line, shape) else Modifier
             )
             .pressable(enabled) { onClick() }
-            .padding(vertical = 16.dp),
+            .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -613,7 +626,7 @@ fun Chip(text: String, active: Boolean, onClick: () -> Unit) {
             .background(if (active) D.accent else D.card)
             .then(if (active) Modifier else Modifier.border(1.dp, D.line, CircleShape))
             .pressable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(text, style = T.capM, color = if (active) D.onAccent else D.ink2)
     }
@@ -621,7 +634,7 @@ fun Chip(text: String, active: Boolean, onClick: () -> Unit) {
 
 @Composable
 fun EmptyHint(text: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center) {
         Text(text, style = T.cap, color = D.ink3)
     }
 }
@@ -648,12 +661,12 @@ fun ConfirmDialog(
                 .clip(shape)
                 .background(D.card)
                 .border(1.dp, D.line, shape)
-                .padding(20.dp)
+                .padding(16.dp)
         ) {
             Text(title, style = T.h2, color = D.ink)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Text(body, style = T.body, color = D.ink2)
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.weight(1f)) { Btn(cancelText, primary = false) { onCancel() } }
                 Box(Modifier.weight(1f)) { Btn(okText, primary = true) { onOk() } }

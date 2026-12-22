@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.R
@@ -49,6 +50,8 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             ends.indexOf(p.end).takeIf { it >= 0 }?.let { end = it }
         }
     }
+    val currentVehicle = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
+    val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(currentVehicle, s)
     val now = rememberNow()
     val week = Sample.within(st.history, 7, now)
     val series = Sample.dailySoc(week, 7, now)
@@ -70,8 +73,17 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
     Screen(onRefresh = { vm.refresh(); vm.loadPlan() }, refreshing = st.loading || st.planBusy) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text("充电", style = T.h1.copy(fontSize = 19.sp), color = D.ink)
-                Spacer(Modifier.height(5.dp))
+                Text(
+                    "充电",
+                    style = T.h1.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 23.sp,
+                        letterSpacing = (-0.2).sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = D.ink
+                )
+                Spacer(Modifier.height(4.dp))
                 Text(
                     buildString {
                         append(
@@ -83,86 +95,153 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                         )
                         st.plan?.let { append(" · 上限 ${it.percent}%") }
                     },
-                    style = T.micro.copy(fontSize = 11.sp),
+                    style = T.micro.copy(fontSize = 10.sp),
                     color = D.ink3
                 )
                 StaleLine(st.updatedAt)
             }
         }
-        Gap(12)
+        Gap(9)
 
-        // 电池图 + 电量
-        HeroCard(pad = 16) {
+        // 充电主卡：电量环 + 关键充电指标，开始/停止操作放在首屏
+        val charging = s?.charging == true
+        val plugged = (s?.chargeConn ?: 0) in 1..4
+        val chargeStateText = when {
+            charging -> "充电中"
+            plugged -> "已插枪 · 未充电"
+            else -> "未插枪"
+        }
+        VCard(pad = 14) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BatteryBody(
+                RingGauge(
                     ratio = ((s?.soc ?: 0.0) / 100.0).toFloat(),
-                    width = 128,
-                    height = 64
-                )
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Row(verticalAlignment = Alignment.Bottom) {
+                    size = 104,
+                    stroke = 9,
+                    color = if (charging) D.accent else D.accent.copy(alpha = 0.55f),
+                    track = D.line
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                n0(s?.soc),
+                                style = T.display.copy(
+                                    fontSize = 27.sp,
+                                    lineHeight = 31.sp,
+                                    letterSpacing = (-1.4).sp
+                                ),
+                                color = D.ink
+                            )
+                            Text(
+                                "%",
+                                style = T.capM.copy(fontSize = 13.sp),
+                                color = D.ink3,
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            )
+                        }
                         Text(
-                            n0(s?.soc),
-                            style = T.num.copy(fontSize = 34.sp, letterSpacing = (-1.6).sp),
-                            color = D.onStage
+                            chargeStateText,
+                            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.3.sp),
+                            color = if (charging) D.accent else D.ink3,
+                            maxLines = 1
                         )
-                        Text("%", style = T.capM, color = D.onStage2, modifier = Modifier.padding(bottom = 5.dp))
                     }
-                    Spacer(Modifier.height(4.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        "剩余电量 · ${n0(s?.range)} km",
-                        style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.2.sp),
+                        "剩余续航",
+                        style = T.cap.copy(fontSize = 11.5.sp),
                         color = D.ink3
                     )
+                    Spacer(Modifier.height(2.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            n0(s?.range),
+                            style = T.num.copy(fontSize = 25.sp, letterSpacing = (-1.2).sp),
+                            color = D.ink
+                        )
+                        Text(
+                            " km",
+                            style = T.cap.copy(fontSize = 12.sp),
+                            color = D.ink3,
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (charging) D.accentSoft else D.bg)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            if (s?.dcFast == true) "直流快充" else if (plugged) "交流慢充" else "充电枪未连接",
+                            style = T.capM.copy(fontSize = 11.sp),
+                            color = if (charging || plugged) D.accent else D.ink3,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(13.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(D.hairline))
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
             Spacer(Modifier.height(10.dp))
             MiniStats(
                 listOf(
                     MiniSpec(
                         R.drawable.ic_v_bolt,
-                        when {
-                            s?.charging == true -> "充电中"
-                            (s?.chargeConn ?: 0) in 1..4 -> "已插"
-                            else -> "未插"
-                        },
-                        "",
-                        "充电枪"
+                        if ((s?.chargeKw ?: 0.0) > 0) n1(s?.chargeKw) else if (charging) "0.0" else "—",
+                        if (charging) "kW" else "",
+                        "实时功率"
                     ),
-                    MiniSpec(R.drawable.ic_v_battery, "${st.plan?.percent ?: "—"}", if (st.plan != null) "%" else "", "充电上限"),
                     MiniSpec(
-                        R.drawable.ic_v_wind,
+                        R.drawable.ic_v_clock,
                         when {
-                            (s?.chargeKw ?: 0.0) > 0 -> n1(s?.chargeKw)
-                            s?.charging == true -> "0.0"
+                            charging && s?.chargeMin != null -> "${s.chargeMin}"
+                            charging -> "计算中"
                             else -> "—"
                         },
-                        "kW",
-                        "当前功率"
+                        if (charging && s?.chargeMin != null) "分" else "",
+                        "预计剩余"
+                    ),
+                    MiniSpec(
+                        R.drawable.ic_v_battery,
+                        "${st.plan?.percent ?: "—"}",
+                        if (st.plan != null) "%" else "",
+                        "充电上限"
                     )
                 ),
-                tint = D.ink3,
-                onDark = true
+                tint = D.accent
             )
+            Spacer(Modifier.height(12.dp))
+            if (capabilities.canRemoteChargeSwitch) {
+                Btn(if (charging) "停止充电" else "开始充电", primary = !charging) {
+                    vm.chargeSwitch(!charging)
+                }
+            } else {
+                Text(
+                    "当前车型或共享账号未开放远程开始 / 停止充电；插枪后可在车机或官方 App 操作。",
+                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 15.sp),
+                    color = D.ink3
+                )
+            }
         }
-        Gap(10)
+        Gap(9)
 
         // 电池状态（预热 / 加热功率 / 快慢充都是车端真实数据）
-        VCard(pad = 12) {
+        VCard(pad = 14) {
             CardHead(
                 "电池状态",
                 when {
-                    (s?.ptcKw ?: 0.0) > 0 -> "正在加热 ${n1(s?.ptcKw)} kW"
-                    s?.batteryHeat == true -> "车端标记加热 · 0 功率"
-                    s?.dcFast == true -> "正在快充"
-                    (s?.chargeConn ?: 0) in 1..4 -> "正在慢充"
+                    (s?.ptcKw ?: 0.0) > 0 -> "加热 ${n1(s?.ptcKw)} kW"
+                    s?.batteryHeat == true -> "加热待命"
+                    s?.dcFast == true -> "快充中"
+                    plugged -> "慢充中"
                     else -> null
                 },
                 accent = (s?.ptcKw ?: 0.0) > 0,
-                note = "天冷、充满电、插着枪时电池会自己加热，下面「电池预热」开关也会跟着变开；真在没在加热，认「加热功率」有没有数字"
+                note = "插枪、天冷或快充前车端可能自动加热；是否真在加热以加热功率为准。",
+                big = true
             )
             MiniStats(
                 listOf(
@@ -201,15 +280,16 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
 
         // 增程版才有油箱：纯电车不会回报油量，这一整块直接不出现
         if (s?.fuelPct != null) {
-            Gap(10)
-            VCard(pad = 12) {
+            Gap(9)
+            VCard(pad = 14) {
                 val low = s.fuelPct < 15
                 CardHead(
                     "油箱",
                     if (low) "建议加油" else "剩余 ${n0(s.fuelPct)}%",
                     accent = low,
                     icon = R.drawable.ic_v_fuel,
-                    note = "只有能烧油发电的增程版有这块，纯电车不出；油电合计＝电还能跑 + 油还能跑"
+                    note = "仅增程版显示；油电合计＝纯电续航＋燃油续航。",
+                    big = true
                 )
                 MiniStats(
                     listOf(
@@ -221,10 +301,10 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 )
             }
         }
-        Gap(10)
+        Gap(9)
 
         // 充电历史：本机记录合并出来的每次充电（电量连续上升算一次）
-        VCard(pad = 13) {
+        VCard(pad = 14) {
             val list = st.sessions
             CardHead(
                 "充电历史",
@@ -232,7 +312,8 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     list.isEmpty() -> "插枪后刷新几次"
                     else -> "近 ${list.size} 次 · 本机"
                 },
-                icon = R.drawable.ic_v_bolt
+                icon = R.drawable.ic_v_bolt,
+                big = true
             )
             if (list.isEmpty()) {
                 Text(
@@ -255,7 +336,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 "${dayOf(it.startTs)} · ${n0(it.startSoc)}% → ${n0(it.endSoc)}%",
-                                style = T.capM.copy(fontSize = 13.sp),
+                                style = T.capM.copy(fontSize = 12.sp),
                                 color = D.ink
                             )
                             Spacer(Modifier.height(2.dp))
@@ -288,12 +369,13 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 )
             }
         }
-        Gap(10)
-        VCard(pad = 13) {
+        Gap(9)
+        VCard(pad = 14) {
             CardHead(
                 "近 7 天电量",
                 if (series.size >= 2) "充电 ${Sample.chargeCount(week)} 次" else "采样中",
-                accent = true
+                accent = true,
+                big = true
             )
             if (series.size < 2) {
                 Text("刷新几次车况就会攒出曲线，数据只在本机。", style = T.cap, color = D.ink3)
@@ -302,69 +384,78 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 XRow(series.map { it.first })
             }
         }
-        Gap(10)
+        Gap(9)
 
         // 充电上限
-        VCard(pad = 13) {
-            CardHead("充电上限", "$target%", accent = true)
+        VCard(pad = 14) {
+            CardHead("充电上限", "$target%", accent = true, big = true)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 for (p in listOf(50, 60, 70, 80, 90, 100)) {
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(if (target == p) D.accent else D.bg)
                             .pressable { target = p },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            "$p",
-                            style = if (target == p) T.capM else T.cap,
-                            color = if (target == p) D.onAccent else D.ink2
+                            "$p%",
+                            style = if (target == p)
+                                T.capM.copy(fontSize = 12.sp)
+                            else
+                                T.cap.copy(fontSize = 12.sp),
+                            color = if (target == p) D.onAccent else D.ink2,
+                            maxLines = 1
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(11.dp))
+            Spacer(Modifier.height(12.dp))
             Btn("设为 $target%") { vm.setSoc(target) }
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
-                "改上限不会动你的预约时段。",
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                "修改充电上限不会影响已有预约时段。",
+                style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp),
                 color = D.ink3
             )
         }
-        Gap(10)
+        Gap(9)
 
         // 预约充电
-        VCard(pad = 13) {
-            CardHead("预约充电", st.plan?.let { "${it.begin} – ${it.end}" } ?: "未读取")
+        VCard(pad = 14) {
+            CardHead(
+                "预约充电",
+                st.plan?.let { "${it.begin} – ${it.end}" } ?: "未读取",
+                big = true
+            )
             VRow("按时间段充电", R.drawable.ic_v_clock, first = true) {
                 CarToggle("plan", st.plan?.enable == true) { vm.setPlan(it) }
             }
-            Spacer(Modifier.height(9.dp))
-            Text("开始", style = T.micro.copy(fontSize = 10.sp), color = D.ink3)
-            Spacer(Modifier.height(6.dp))
-            Seg(begins, begin) { begin = it }
-            Spacer(Modifier.height(9.dp))
-            Text("结束", style = T.micro.copy(fontSize = 10.sp), color = D.ink3)
-            Spacer(Modifier.height(6.dp))
-            Seg(ends, end) { end = it }
-            Spacer(Modifier.height(11.dp))
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("开始时间", style = T.cap.copy(fontSize = 11.5.sp), color = D.ink3)
+                    Spacer(Modifier.height(7.dp))
+                    Seg(begins, begin) { begin = it }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("结束时间", style = T.cap.copy(fontSize = 11.5.sp), color = D.ink3)
+                    Spacer(Modifier.height(7.dp))
+                    Seg(ends, end) { end = it }
+                }
+            }
+            Spacer(Modifier.height(13.dp))
             Btn("下发 ${begins[begin]} – ${ends[end]}", primary = false) {
                 vm.setPlanWindow(begins[begin], ends[end])
             }
         }
-        Gap(10)
+        Gap(9)
 
-        // 充电控制
-        VCard(pad = 13) {
-            CardHead("充电控制", if (s?.charging == true) "正在充电" else null)
-            Btn(if (s?.charging == true) "停止充电" else "开始充电", primary = false) {
-                vm.chargeSwitch(s?.charging != true)
-            }
-            Spacer(Modifier.height(10.dp))
+        // 充电养护：开始/停止已放到顶部主卡，这里只保留车辆养护开关
+        VCard(pad = 14) {
+            CardHead("充电养护", "开关状态与车端同步", big = true)
             VRow("健康充电", R.drawable.ic_v_shield, first = true) {
                 Text(
                     if (s?.healthyCharge == true) "已开启" else "已关闭",
@@ -409,7 +500,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     )
                     Text(
                         "再关一次",
-                        style = T.micro.copy(fontSize = 11.sp),
+                        style = T.micro.copy(fontSize = 10.sp),
                         color = D.accent,
                         modifier = Modifier
                             .clip(RoundedCornerShape(9.dp))
@@ -431,7 +522,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 color = D.ink3
             )
         }
-        Gap(14)
+        Gap(9)
         EmptyHint("部分车型不支持主动开始 / 停止充电")
     }
 
@@ -467,10 +558,10 @@ fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 color = D.ink2
             )
         }
-        Gap(12)
+        Gap(9)
 
-        VCard(pad = 13) {
-            CardHead("停车监控", if (s?.sentry == true) "已布防" else "未开启", accent = s?.sentry == true)
+        VCard(pad = 14) {
+            CardHead("停车监控", if (s?.sentry == true) "已布防" else "未开启", accent = s?.sentry == true, big = true)
             VRow("开关", R.drawable.ic_v_shield, first = true) {
                 Text(
                     if (s?.sentry == true) "耗电略增" else "开启后耗电略增",
@@ -488,9 +579,9 @@ fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             )
         }
 
-        Gap(10)
-        VCard(pad = 13) {
-            CardHead("车身状态")
+        Gap(9)
+        VCard(pad = 14) {
+            CardHead("车身状态", big = true)
             VRow("车门", R.drawable.ic_v_unlock, first = true) {
                 Text(
                     if (s?.doorsOpen == true) "有门未关" else "全部关闭",
@@ -549,12 +640,12 @@ fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             }
         }
 
-        Gap(10)
+        Gap(9)
         val bmp = remember(st.photo) {
             st.photo?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
         }
-        VCard(pad = 13) {
-            CardHead("驻车照片", "重新获取", accent = true, onClick = { vm.loadPhoto() })
+        VCard(pad = 14) {
+            CardHead("驻车照片", "重新获取", accent = true, onClick = { vm.loadPhoto() }, big = true)
             if (bmp != null) {
                 Image(
                     bitmap = bmp.asImageBitmap(),

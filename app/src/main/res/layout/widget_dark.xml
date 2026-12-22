@@ -26,7 +26,7 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
             android:text="C10"
-            android:textColor="#3ED598"
+            android:textColor="#2BD4B7"
             android:textSize="12sp" />
 
         <TextView

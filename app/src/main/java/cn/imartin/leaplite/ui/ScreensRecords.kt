@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,28 +60,37 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
     Screen(onRefresh = { vm.loadTrend() }, refreshing = st.trendBusy) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text("记录", style = T.h1.copy(fontSize = 19.sp), color = D.ink)
-                Spacer(Modifier.height(5.dp))
+                Text(
+                    "记录",
+                    style = T.h1.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 23.sp,
+                        letterSpacing = (-0.2).sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = D.ink
+                )
+                Spacer(Modifier.height(3.dp))
                 Text(
                     "近 7 天 · 只存本机 · 不上传",
-                    style = T.micro.copy(fontSize = 11.sp, letterSpacing = 0.1.sp),
+                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
                     color = D.ink3
                 )
             }
         }
-        Gap(12)
+        Gap(9)
 
         // 电量主图
-        HeroCard(pad = 16) {
+        VCard(pad = 14) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             if (socs.isEmpty()) "—" else "${socs.last()}",
-                            style = T.numBig.copy(fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-1).sp),
-                            color = D.onStage
+                            style = T.numBig.copy(fontSize = 27.sp, lineHeight = 31.sp, letterSpacing = (-1.2).sp),
+                            color = D.ink
                         )
-                        Text("%", style = T.capM, color = D.onStage2, modifier = Modifier.padding(bottom = 4.dp))
+                        Text("%", style = T.capM.copy(fontSize = 13.sp), color = D.ink3, modifier = Modifier.padding(bottom = 5.dp))
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -115,14 +125,15 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                 XRow(series.map { it.first })
             }
         }
-        Gap(10)
+        Gap(9)
 
         // 四格
-        VCard(pad = 12) {
+        VCard(pad = 14) {
             CardHead(
                 "近 7 天数据",
                 "本机采样",
-                note = "里程靠总里程差值算，电耗与上周耗电来自云端周报，车龄按交付日算"
+                note = "里程靠总里程差值算，电耗与上周耗电来自云端周报，车龄按交付日算",
+                big = true
             )
             MiniStats(
                 listOf(
@@ -145,13 +156,14 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                 )
             )
         }
-        Gap(10)
+        Gap(9)
 
         // 每日里程
-        VCard(pad = 13) {
+        VCard(pad = 14) {
             CardHead(
                 "每日里程",
-                peak?.let { if (it.second > 0) "峰值 ${it.second.toInt()} km · ${dayName(it.first)}" else "还没有里程" }
+                peak?.let { if (it.second > 0) "峰值 ${it.second.toInt()} km · ${dayName(it.first)}" else "还没有里程" },
+                big = true
             )
             BarsRow(days.map { it.second })
             XRow(days.map { it.first })
@@ -164,14 +176,15 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                 )
             }
         }
-        Gap(10)
+        Gap(9)
 
         // 上周能耗拆分
-        VCard(pad = 13) {
+        VCard(pad = 14) {
             CardHead(
                 "上周能耗拆分",
                 t?.rank?.let { r -> "超过 " + r.trimEnd('%') + "% 车主" } ?: "云端周报",
-                note = "云端按驱动、空调、其他三块拆的，本机只能照搬"
+                note = "云端按驱动、空调、其他三块拆的，本机只能照搬",
+                big = true
             )
             val driver = t?.driverEc ?: 0.0
             val ac = t?.acEc ?: 0.0
@@ -185,13 +198,13 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                 EnergyPart("其它", R.drawable.ic_v_bolt, other, total)
             }
         }
-        Gap(10)
+        Gap(9)
 
         // 近六周电耗
-        VCard(pad = 13) {
+        VCard(pad = 14) {
             CardHead("近六周百公里电耗", t?.weekly?.lastOrNull()?.let {
                 String.format(Locale.CHINA, "本周 %.1f", it.second)
-            })
+            }, big = true)
             val w = t?.weekly?.takeLast(6) ?: emptyList()
             if (w.isEmpty()) {
                 Text("云端暂未返回周明细。", style = T.cap, color = D.ink3)
@@ -200,16 +213,17 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                 XRow(w.map { it.first.takeLast(5) })
             }
         }
-        Gap(10)
+        Gap(9)
 
         // 月度账本：本机 SQLite，按天存快照，按月聚合
-        VCard(pad = 13) {
+        VCard(pad = 14) {
             val months = st.ledger
             val cur = months.lastOrNull()
             CardHead(
                 "月度账本",
                 if (st.ledgerDays >= 2) "本机 ${st.ledgerDays} 天记录" else "攒两天就有",
-                icon = R.drawable.ic_v_chart
+                icon = R.drawable.ic_v_chart,
+                big = true
             )
             if (months.isEmpty()) {
                 Text(
@@ -248,7 +262,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                 )
             }
         }
-        Gap(14)
+        Gap(9)
         EmptyHint("逐条行程官方已按规定下线，云端取不到")
     }
 }
@@ -259,19 +273,24 @@ private fun dayName(label: String): String = if (label == "今") "今天" else "
 @Composable
 private fun EnergyPart(label: String, icon: Int, value: Double, total: Double, first: Boolean = false) {
     Column(Modifier.fillMaxWidth()) {
-        if (!first) Spacer(Modifier.height(9.dp))
+        if (!first) Spacer(Modifier.height(11.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            VIcon(icon, 14, D.ink2)
-            Spacer(Modifier.width(7.dp))
-            Text(label, style = T.cap, color = D.ink, modifier = Modifier.weight(1f))
+            VIcon(icon, 15, D.ink2)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                label,
+                style = T.capM.copy(fontSize = 12.5.sp),
+                color = D.ink,
+                modifier = Modifier.weight(1f)
+            )
             Text(
                 String.format(Locale.CHINA, "%.1f kWh · %.0f%%", value, value / total * 100),
-                style = T.cap,
+                style = T.cap.copy(fontSize = 12.sp),
                 color = D.ink2
             )
         }
-        Spacer(Modifier.height(5.dp))
-        Bar((value / total).toFloat(), height = 5)
+        Spacer(Modifier.height(6.dp))
+        Bar((value / total).toFloat(), height = 6)
     }
 }
 
@@ -298,10 +317,10 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
             }
             PillToggle(checked = st.watching) { vm.setWatching(it) }
         }
-        Gap(12)
+        Gap(9)
 
-        // 舞台：状态 + 四项实时检查
-        HeroCard(pad = 16) {
+        // 状态：四项实时检查
+        VCard(pad = 14) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
@@ -314,8 +333,8 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         "离开后自动检查",
-                        style = T.capM.copy(fontSize = 14.sp),
-                        color = D.onStage
+                        style = T.capM.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                        color = D.ink
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -333,10 +352,10 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
                 CheckCell("胎压", R.drawable.ic_v_tire, s?.tireAlarm != true, if (s?.tireAlarm == true) "报警" else "正常", Modifier.weight(1f))
             }
         }
-        Gap(10)
+        Gap(9)
 
         // 检查项目
-        VCard(pad = 13) {
+        VCard(pad = 14) {
             CardHead("离车检查项", "${flags.count { it.value }} 项已开启")
             RemindRow("车门未锁", "解锁后一直没锁", R.drawable.ic_v_lock, flags["lock"] == true) { flip("lock", it) }
             RemindRow("车窗未关", "任一车窗未关到位", R.drawable.ic_v_window, flags["window"] == true) { flip("window", it) }
@@ -345,7 +364,7 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
             RemindRow("低电量", "30% / 20% / 10% 三档", R.drawable.ic_v_battery, flags["soc"] == true) { flip("soc", it) }
             RemindRow("充电完成或中断", "充完、意外停止", R.drawable.ic_v_bolt, flags["charge"] == true) { flip("charge", it) }
         }
-        Gap(10)
+        Gap(9)
 
         // 手动动作
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -363,9 +382,9 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
                 modifier = Modifier.weight(1f)
             ) { vm.lockAndCloseWindows() }
         }
-        Gap(10)
+        Gap(9)
 
-        VCard(pad = 13) {
+        VCard(pad = 14) {
             CardHead("判定与通知")
             Text(
                 "驻车且车速为 0 持续 ${st.awayDelaySec} 秒后开始判定；门未锁、窗未关、后备箱开着任一条成立就推一条通知，恢复正常自动消失。",
@@ -415,7 +434,7 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
                 color = D.ink3
             )
         }
-        Gap(14)
+        Gap(9)
         EmptyHint(if (st.watching) "值守中 · 通知栏常驻" else "未开启值守")
     }
 }
@@ -431,7 +450,7 @@ private fun CheckCell(label: String, icon: Int, ok: Boolean, value: String, modi
     ) {
         VIcon(icon, 16, if (ok) D.accent else D.warn)
         Spacer(Modifier.height(5.dp))
-        Text(value, style = T.micro.copy(fontSize = 11.sp, letterSpacing = 0.sp), color = if (ok) D.onStage else D.warn)
+        Text(value, style = T.capM.copy(fontSize = 11.sp), color = if (ok) D.accent else D.warn)
         Spacer(Modifier.height(2.dp))
         Text(label, style = T.micro.copy(fontSize = 9.sp, letterSpacing = 0.sp), color = D.ink3)
     }
@@ -455,6 +474,9 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
     var pin by remember { mutableStateOf("") }
     var pin2 by remember { mutableStateOf("") }
     val ctx = LocalContext.current
+    val currentVehicle = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
+    val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(currentVehicle, st.state)
+    val supportedQuickIds = QUICK_IDS.filter { capabilities.supportsQuickAction(it) }
     // 系统文件选择器：读回导出的 CSV 文本再交给账本合并
     val pickCsv = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -476,7 +498,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                 ) { VIcon(R.drawable.ic_v_gear, 20, D.accent) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("单机版", style = T.capM.copy(fontSize = 14.sp), color = D.ink)
+                    Text("单机版", style = T.capM.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = D.ink)
                     Spacer(Modifier.height(3.dp))
                     Text(
                         "开锁、开空调这类操作都用这 4 位密码确认，密码只存在本机",
@@ -487,7 +509,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
             }
         }
 
-        Gap(10)
+        Gap(9)
         VCard(pad = 14) {
             CardHead(
                 "外观",
@@ -519,7 +541,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
             )
         }
 
-        Gap(10)
+        Gap(9)
         VCard(pad = 14) {
             CardHead("操作密码", if (st.pinSet) "已设置" else "未设置", accent = st.pinSet, icon = R.drawable.ic_v_shield)
             Row(Modifier.fillMaxWidth()) {
@@ -537,7 +559,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
             )
         }
 
-        Gap(10)
+        Gap(9)
         VCard(pad = 14) {
             CardHead("车辆", "${st.vehicles.size} 台已绑定", icon = R.drawable.ic_v_home)
             if (st.vehicles.isEmpty()) {
@@ -576,6 +598,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                                     append(spec.code)
                                     append(" · ")
                                     append(spec.seatText)
+                                    if (v.rights.isNotEmpty()) append(" · ${v.rights.size} 项权限")
                                     if (v.plate.isNotEmpty()) append(" · ${v.plate}")
                                 },
                                 style = T.cap.copy(fontSize = 11.sp),
@@ -589,19 +612,16 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                         )
                     }
                 }
-                val spec = cn.imartin.leaplite.data.CarModel.of(
-                    st.vehicles.firstOrNull { it.vin == repo.vin() } ?: st.vehicles.firstOrNull()
-                )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "当前按 ${spec.code} ${spec.seatText} 显示：五座车不出三排座椅，能烧油的版本才出油箱卡。",
-                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                    "当前按 ${capabilities.model.code} 适配：${capabilities.summary}。五座车不显示三排座椅，有油量回报才显示油箱；云端明确缺少的车控权限会隐藏对应快捷动作。",
+                    style = T.micro.copy(fontSize = 10.sp, lineHeight = 15.sp, letterSpacing = 0.sp),
                     color = D.ink3
                 )
             }
         }
 
-        Gap(10)
+        Gap(9)
         VCard(pad = 14) {
             CardHead("数据导出", if (st.ledgerDays > 0) "${st.ledgerDays} 天记录" else "还没有记录", icon = R.drawable.ic_v_chart)
             Text(
@@ -616,7 +636,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                     .clip(RoundedCornerShape(12.dp))
                     .background(D.accent)
                     .clickable { vm.exportLedger() }
-                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                    .padding(horizontal = 18.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -637,7 +657,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                     .clip(RoundedCornerShape(12.dp))
                     .background(D.accentSoft)
                     .clickable { pickCsv.launch(arrayOf("text/*", "text/csv", "text/comma-separated-values", "application/csv", "application/vnd.ms-excel")) }
-                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                    .padding(horizontal = 18.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
@@ -653,7 +673,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
             )
         }
 
-        Gap(10)
+        Gap(9)
         VCard(pad = 14) {
             CardHead(
                 "电池容量与电价",
@@ -684,7 +704,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
             }
         }
 
-        Gap(10)
+        Gap(9)
         VCard(pad = 14) {
             CardHead("首页快捷按钮", "四个图标位", icon = R.drawable.ic_v_bell)
             Text(
@@ -709,7 +729,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    QUICK_IDS.forEach { id ->
+                    supportedQuickIds.forEach { id ->
                         Chip(quickShort(id), cur == id) { vm.setQuick(i, id) }
                     }
                 }
@@ -717,7 +737,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
             }
         }
 
-        Gap(10)
+        Gap(9)
         VCard(pad = 14) {
             CardHead("账号", icon = R.drawable.ic_v_lock)
             VRow("手机号", R.drawable.ic_v_home, first = true) {
@@ -760,7 +780,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                             .clip(CircleShape)
                             .background(D.accentSoft)
                             .pressable { vm.renewNow() }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = 11.dp, vertical = 7.dp)
                     )
                 }
             }
@@ -775,7 +795,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
             Spacer(Modifier.height(12.dp))
             Btn("退出登录", primary = false) { onLogout() }
         }
-        Gap(14)
+        Gap(9)
         EmptyHint("轻驭 ${appVersion()} · 单机版，不采集任何数据")
     }
 }
@@ -866,14 +886,14 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
                 color = D.ink2
             )
         }
-        Gap(12)
-        HeroCard(pad = 16) {
+        Gap(9)
+        VCard(pad = 14) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text("${raw.size}", style = T.numBig.copy(fontSize = 30.sp), color = D.onStage)
+                Text("${raw.size}", style = T.numBig.copy(fontSize = 28.sp), color = D.ink)
                 Text(
                     " 项数据",
-                    style = T.cap,
-                    color = D.onStage2,
+                    style = T.capM.copy(fontSize = 12.5.sp),
+                    color = D.ink3,
                     modifier = Modifier.padding(bottom = 5.dp)
                 )
             }
@@ -884,8 +904,8 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
                 color = D.ink3
             )
         }
-        Gap(10)
-        VCard(pad = 13) {
+        Gap(9)
+        VCard(pad = 14) {
             CardHead("全部车况字段", "${raw.size} 项 · 点一下标灰")
             val keys = raw.keys.sortedBy { it.toIntOrNull() ?: 999999 }
             if (keys.isEmpty()) EmptyHint("还没有读到车况")
@@ -900,7 +920,7 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
                             hidden = next
                             repo.store.hiddenSignals = next
                         }
-                        .padding(vertical = 9.dp),
+                        .padding(vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -923,7 +943,7 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
                 }
             }
         }
-        Gap(14)
+        Gap(9)
         EmptyHint("已命名 ${raw.keys.count { SIG.containsKey(it) }}/${raw.size} 项 · 标灰 ${hidden.size} 项")
     }
 }
@@ -933,12 +953,12 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
 private fun MiniStep(text: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(30.dp)
+            .size(34.dp)
             .clip(CircleShape)
-            .background(if (enabled) D.bg else D.bg.copy(alpha = 0.5f))
+            .background(if (enabled) D.accentSoft else D.bg)
             .pressable(enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(text, style = T.capM, color = if (enabled) D.ink else D.ink3)
+        Text(text, style = T.capM.copy(fontSize = 15.sp), color = if (enabled) D.accent else D.ink3)
     }
 }

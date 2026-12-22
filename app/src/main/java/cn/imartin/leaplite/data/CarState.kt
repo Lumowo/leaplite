@@ -162,7 +162,11 @@ data class VehicleInfo(
     val name: String,
     val plate: String,
     val carType: String,
-    val rights: Set<String>
+    val rights: Set<String> = emptySet(),
+    /** 云端车辆硬件/年款能力标记；不同接口可能给字符串或对象，统一拍平成 code。 */
+    val abilities: Set<String> = emptySet(),
+    /** 共享模块权限（基础车控、定位、能耗等大类）。 */
+    val moduleRights: Set<String> = emptySet()
 )
 
 data class ChargePlan(

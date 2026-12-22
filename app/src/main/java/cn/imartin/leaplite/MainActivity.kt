@@ -88,15 +88,15 @@ import cn.imartin.leaplite.vm.MainViewModel
 import kotlinx.coroutines.delay
 
 private val TABS = listOf(
-    Triple("car", "车", R.drawable.ic_tab_car),
+    Triple("car", "首页", R.drawable.ic_tab_car),
     Triple("climate", "空调", R.drawable.ic_tab_climate),
-    Triple("energy", "充电", R.drawable.ic_tab_energy),
-    Triple("records", "记录", R.drawable.ic_tab_records),
-    Triple("more", "更多", R.drawable.ic_tab_more)
+    Triple("energy", "能耗", R.drawable.ic_tab_energy),
+    Triple("records", "统计", R.drawable.ic_tab_records),
+    Triple("more", "我的", R.drawable.ic_tab_more)
 )
 
 private val SUB_TITLES = mapOf(
-    "comfort" to "座舱舒适",
+    "comfort" to "座椅状态",
     "safety" to "安全",
     "location" to "位置",
     "remind" to "离车提醒",
@@ -118,7 +118,11 @@ class MainActivity : ComponentActivity() {
             D.apply(normalizeMode(store.themeMode))
         }
         val startRoute = intent?.getStringExtra("route")
-        setContent { ZoomRoot { Root(startRoute) } }
+        setContent {
+            ZoomRoot {
+                Root(startRoute)
+            }
+        }
     }
 
     /**
@@ -139,14 +143,14 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * 全局等比放大：density 乘 1.16，dp 和 sp 一起变大（约 +16%）。
+ * 全局等比缩放：density 乘 1.0，按系统原生密度显示（不再整体放大）。
  * 注意方向：density 是「1dp 占多少 px」，乘大会让界面变大，乘小会整体缩小。
  */
 @Composable
 private fun ZoomRoot(content: @Composable () -> Unit) {
     val base = LocalDensity.current
     CompositionLocalProvider(
-        LocalDensity provides Density(base.density * 1.16f, base.fontScale)
+        LocalDensity provides Density(base.density * 1.0f, base.fontScale)
     ) { content() }
 }
 
@@ -156,6 +160,7 @@ private fun Root(startRoute: String?) {
     val st by vm.st.collectAsState()
     val ctx = LocalContext.current
     var route by remember { mutableStateOf(startRoute ?: "car") }
+    var lastTab by remember { mutableStateOf("car") }
 
     LaunchedEffect(Unit) { vm.boot() }
 
@@ -186,6 +191,7 @@ private fun Root(startRoute: String?) {
     }
 
     LaunchedEffect(route) {
+        if (route in TABS.map { it.first }) lastTab = route
         when (route) {
             "energy" -> vm.loadPlan(report = false)
             "records" -> vm.loadTrend(report = false)
@@ -194,13 +200,13 @@ private fun Root(startRoute: String?) {
         }
     }
 
-    BackHandler(enabled = st.loggedIn && route !in TABS.map { it.first }) { route = "more" }
+    BackHandler(enabled = st.loggedIn && route !in TABS.map { it.first }) { route = lastTab }
 
     val banner = st.err ?: st.msg
-    // 成功提示自己走；错误必须由人确认，别让一句报错自己消失掉
-    LaunchedEffect(st.msgId) {
-        if (st.err == null && st.msg != null) {
-            delay(2800)
+    // 成功和普通失败都自动消失；用户仍可点击提示立即关闭，避免红框长时间挡住后续状态。
+    LaunchedEffect(st.msgId, st.err, st.msg) {
+        if (banner != null) {
+            delay(if (st.err != null) 3600 else 2600)
             vm.clearMsg()
         }
     }
@@ -232,22 +238,30 @@ private fun Root(startRoute: String?) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(D.card)
-                                .border(1.dp, D.line, CircleShape)
-                                .pressable { route = "more" },
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(D.accentSoft)
+                                .pressable { route = lastTab },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("‹", style = T.h2, color = D.ink)
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_v_back),
+                                contentDescription = "返回",
+                                tint = D.accent,
+                                modifier = Modifier.size(19.dp)
+                            )
                         }
-                        Spacer(Modifier.size(12.dp))
-                        Text(SUB_TITLES[route] ?: "", style = T.title, color = D.ink)
+                        Spacer(Modifier.size(11.dp))
+                        Text(
+                            SUB_TITLES[route] ?: "",
+                            style = T.h2.copy(fontSize = 17.sp),
+                            color = D.ink
+                        )
                     }
                 }
                 Box(
@@ -313,18 +327,10 @@ private fun Root(startRoute: String?) {
                         .widthIn(max = 420.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (st.err != null) D.danger else D.stage)
-                        .then(if (st.err != null) Modifier.clickable { vm.clearMsg() } else Modifier)
+                        .clickable { vm.clearMsg() }
                         .padding(horizontal = 18.dp, vertical = 14.dp)
                 ) {
-                    if (st.err != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(banner, style = T.body, color = Color.White, modifier = Modifier.weight(1f, false))
-                            Spacer(Modifier.width(12.dp))
-                            Text("轻点关闭", style = T.micro.copy(fontSize = 10.sp), color = Color(0xCCFFFFFF))
-                        }
-                    } else {
-                        Text(banner, style = T.body, color = Color.White)
-                    }
+                    Text(banner, style = T.body, color = Color.White)
                 }
             }
         } else if (st.busy) {

@@ -121,11 +121,11 @@ class WidgetProvider : AppWidgetProvider() {
             when {
                 flash -> {
                     timeText = store.wMsg
-                    timeColor = if (store.wMsgBad) 0xFFB3261E.toInt() else 0xFF0E7A5F.toInt()
+                    timeColor = if (store.wMsgBad) 0xFFB3261E.toInt() else 0xFF0F766E.toInt()
                 }
                 store.wCharging && store.wKw > 0f -> {
                     timeText = String.format(Locale.CHINA, "充电 %.1f kW", store.wKw)
-                    timeColor = 0xFF0E7A5F.toInt()
+                    timeColor = 0xFF0F766E.toInt()
                 }
                 store.wUpdated <= 0 -> {
                     timeText = "—"

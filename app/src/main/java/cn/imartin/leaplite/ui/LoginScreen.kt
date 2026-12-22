@@ -25,9 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.R
 import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
@@ -160,7 +162,11 @@ fun LoginScreen(st: Ui, vm: MainViewModel) {
             }
             Spacer(Modifier.width(16.dp))
             Column {
-                Text("轻驭", style = T.h1, color = D.ink)
+                Text(
+                    "轻驭",
+                    style = T.h1.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
+                    color = D.ink
+                )
                 Spacer(Modifier.height(4.dp))
                 Text("直连零跑官方云 · 单机版", style = T.cap, color = D.ink3)
             }
@@ -174,12 +180,12 @@ fun LoginScreen(st: Ui, vm: MainViewModel) {
                 .fillMaxWidth()
                 .shadow(
                     12.dp,
-                    RoundedCornerShape(D.rIn),
+                    RoundedCornerShape(D.r),
                     clip = false,
                     ambientColor = D.shadowSoft,
                     spotColor = D.shadowSpot
                 )
-                .clip(RoundedCornerShape(D.rIn))
+                .clip(RoundedCornerShape(D.r))
                 .background(D.card)
         ) {
             AuthRow(
@@ -236,7 +242,7 @@ fun LoginScreen(st: Ui, vm: MainViewModel) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(D.rIn))
+                    .clip(RoundedCornerShape(D.r))
                     .pressable {
                         when {
                             st.loading -> vm.note("正在连云端，稍等一下")
@@ -258,7 +264,7 @@ fun LoginScreen(st: Ui, vm: MainViewModel) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(D.rIn))
+                .clip(RoundedCornerShape(D.r))
                 .background(D.accentSoft)
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {

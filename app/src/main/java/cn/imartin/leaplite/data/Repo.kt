@@ -148,21 +148,53 @@ class Repo private constructor(ctx: Context) {
                 if (vin.isEmpty()) continue
                 val name = o.optString("nickName").ifEmpty { o.optString("vinNickname") }
                     .ifEmpty { o.optString("name") }.ifEmpty { "我的 C10" }
-                val rights = LinkedHashSet<String>()
-                o.optJSONArray("rightList")?.let { ra ->
-                    for (j in 0 until ra.length()) rights.add(ra.optString(j))
-                }
+                val rights = parseCodeSet(o.opt("rightList"))
+                val abilities = parseCodeSet(o.opt("abilities"))
+                val moduleRights = parseCodeSet(o.opt("moduleRights"))
                 out[vin] = VehicleInfo(
                     vin = vin,
                     name = name,
                     plate = o.optString("plateNumber").ifEmpty { o.optString("plateNo") },
                     carType = o.optString("carType").ifEmpty { o.optString("carTypeCode") },
-                    rights = rights
+                    rights = rights,
+                    abilities = abilities,
+                    moduleRights = moduleRights
                 )
             }
         }
         return out.values.toList()
     }
+
+    /**
+     * 车辆列表里的权限字段格式并不稳定：可能是 ["110"]、"110,120"，
+     * 也可能是 [{"code":"110"}]。统一拍平成字符串集合，UI 再决定怎么用。
+     */
+    private fun parseCodeSet(raw: Any?): Set<String> {
+        val out = LinkedHashSet<String>()
+        when (raw) {
+            is JSONArray -> {
+                for (i in 0 until raw.length()) {
+                    when (val item = raw.opt(i)) {
+                        is JSONObject -> {
+                            listOf("code", "rightCode", "abilityCode", "value", "id")
+                                .firstNotNullOfOrNull { key ->
+                                    item.optString(key).takeIf { it.isNotBlank() }
+                                }?.let { out.addAll(splitCodes(it)) }
+                        }
+                        else -> out.addAll(splitCodes(raw.optString(i)))
+                    }
+                }
+            }
+            is String -> out.addAll(splitCodes(raw))
+        }
+        return out
+    }
+
+    private fun splitCodes(text: String?): List<String> =
+        text?.split(",", "，", ";", "；")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList()
 
     suspend fun state(): CarState = withContext(Dispatchers.IO) {
         ensureCar()

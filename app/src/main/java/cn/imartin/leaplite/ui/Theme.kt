@@ -33,31 +33,31 @@ object D {
     private var dark by mutableStateOf(false)
     val isDark: Boolean get() = dark
 
-    var bg by mutableStateOf(Color(0xFFF2F2F4)); private set
+    var bg by mutableStateOf(Color(0xFFF3F5F1)); private set
     var card by mutableStateOf(Color(0xFFFFFFFF)); private set
-    var stage by mutableStateOf(Color(0xFF101012)); private set
-    var accent by mutableStateOf(Color(0xFF0E7A5F)); private set
-    var accentSoft by mutableStateOf(Color(0xFFE7F0EC)); private set
+    var stage by mutableStateOf(Color(0xFF12211E)); private set
+    var accent by mutableStateOf(Color(0xFF0F766E)); private set
+    var accentSoft by mutableStateOf(Color(0xFFE1F0EC)); private set
     var onAccent by mutableStateOf(Color(0xFFFFFFFF)); private set
-    var ink by mutableStateOf(Color(0xFF111114)); private set
-    var ink2 by mutableStateOf(Color(0xFF6C6C73)); private set
-    var ink3 by mutableStateOf(Color(0xFFA3A3AA)); private set
-    var line by mutableStateOf(Color(0xFFE7E7EA)); private set
-    var warn by mutableStateOf(Color(0xFFB4451F)); private set
+    var ink by mutableStateOf(Color(0xFF142421)); private set
+    var ink2 by mutableStateOf(Color(0xFF4C615C)); private set
+    var ink3 by mutableStateOf(Color(0xFF75867F)); private set
+    var line by mutableStateOf(Color(0xFFE2EAE6)); private set
+    var warn by mutableStateOf(Color(0xFFB45309)); private set
     var danger by mutableStateOf(Color(0xFFB3261E)); private set
-    var onStage by mutableStateOf(Color(0xFFF7F7F8)); private set
-    var onStage2 by mutableStateOf(Color(0x9EF7F7F8)); private set
-    var stageTop by mutableStateOf(Color(0xFF1C1C22)); private set
-    var stageBottom by mutableStateOf(Color(0xFF0A0A0C)); private set
+    var onStage by mutableStateOf(Color(0xFFF2F7F5)); private set
+    var onStage2 by mutableStateOf(Color(0x9EF2F7F5)); private set
+    var stageTop by mutableStateOf(Color(0xFF1A2E29)); private set
+    var stageBottom by mutableStateOf(Color(0xFF0C1714)); private set
     var hairline by mutableStateOf(Color(0x12FFFFFF)); private set
     var shadowSoft by mutableStateOf(Color(0x17000000)); private set
     var shadowSpot by mutableStateOf(Color(0x30000000)); private set
-    var bgTop by mutableStateOf(Color(0xFFF4F4F6)); private set
-    var bgBottom by mutableStateOf(Color(0xFFF4F4F6)); private set
+    var bgTop by mutableStateOf(Color(0xFFF3F5F1)); private set
+    var bgBottom by mutableStateOf(Color(0xFFF3F5F1)); private set
     var cardTop by mutableStateOf(Color(0xFFFFFFFF)); private set
-    var cardBottom by mutableStateOf(Color(0xFFFBFBFC)); private set
-    var glow by mutableStateOf(Color(0x000E7A5F)); private set
-    var glow2 by mutableStateOf(Color(0x00000000)); private set
+    var cardBottom by mutableStateOf(Color(0xFFF7FBF9)); private set
+    var glow by mutableStateOf(Color(0x220F766E)); private set
+    var glow2 by mutableStateOf(Color(0x000F766E)); private set
 
     val r = 20.dp
     val rIn = 14.dp
@@ -66,57 +66,57 @@ object D {
     fun apply(dark: Boolean) {
         this.dark = dark
         if (dark) {
-            bg = Color(0xFF0E1013)
-            card = Color(0xFF171A1F)
-            stage = Color(0xFF12151A)
-            accent = Color(0xFF3ED598)
-            accentSoft = Color(0x223ED598)
-            onAccent = Color(0xFF06251B)
-            ink = Color(0xFFEDEFF2)
-            ink2 = Color(0xFF9AA1AC)
-            ink3 = Color(0xFF6A7180)
-            line = Color(0xFF262B33)
+            bg = Color(0xFF0F1514)
+            card = Color(0xFF1A211F)
+            stage = Color(0xFF121B19)
+            accent = Color(0xFF2BD4B7)
+            accentSoft = Color(0x222BD4B7)
+            onAccent = Color(0xFF06251F)
+            ink = Color(0xFFEAF2F0)
+            ink2 = Color(0xFF9AA8A3)
+            ink3 = Color(0xFF6B7A75)
+            line = Color(0xFF27312D)
             warn = Color(0xFFF2A93C)
             danger = Color(0xFFFF6B6B)
-            onStage = Color(0xFFF4F6F9)
-            onStage2 = Color(0x9EF4F6F9)
-            stageTop = Color(0xFF1D232B)
-            stageBottom = Color(0xFF101318)
+            onStage = Color(0xFFF2F7F5)
+            onStage2 = Color(0x9EF2F7F5)
+            stageTop = Color(0xFF22302B)
+            stageBottom = Color(0xFF111B18)
             hairline = Color(0x1AFFFFFF)
             shadowSoft = Color(0x40000000)
             shadowSpot = Color(0x66000000)
-            bgTop = Color(0xFF11141A)
-            bgBottom = Color(0xFF11141A)
-            cardTop = Color(0xFF1B1F26)
-            cardBottom = Color(0xFF14171C)
-            glow = Color(0x2E3ED598)
-            glow2 = Color(0x0012C4A0)
+            bgTop = Color(0xFF101715)
+            bgBottom = Color(0xFF101715)
+            cardTop = Color(0xFF1E2623)
+            cardBottom = Color(0xFF151D1A)
+            glow = Color(0x2E2BD4B7)
+            glow2 = Color(0x002BD4B7)
         } else {
-            bg = Color(0xFFF2F2F4)
+            bg = Color(0xFFF3F5F1)
             card = Color(0xFFFFFFFF)
-            stage = Color(0xFF101012)
-            accent = Color(0xFF0E7A5F)
-            accentSoft = Color(0xFFE7F0EC)
+            stage = Color(0xFF12211E)
+            accent = Color(0xFF0F766E)
+            accentSoft = Color(0xFFE1F0EC)
             onAccent = Color(0xFFFFFFFF)
-            ink = Color(0xFF111114)
-            ink2 = Color(0xFF6C6C73)
-            ink3 = Color(0xFFA3A3AA)
-            line = Color(0xFFE7E7EA)
-            warn = Color(0xFFB4451F)
+            ink = Color(0xFF142421)
+            ink2 = Color(0xFF4C615C)
+            ink3 = Color(0xFF75867F)
+            line = Color(0xFFE2EAE6)
+            warn = Color(0xFFB45309)
             danger = Color(0xFFB3261E)
-            onStage = Color(0xFFF7F7F8)
-            onStage2 = Color(0x9EF7F7F8)
-            stageTop = Color(0xFF1C1C22)
-            stageBottom = Color(0xFF0A0A0C)
+            onStage = Color(0xFFF2F7F5)
+            onStage2 = Color(0x9EF2F7F5)
+            stageTop = Color(0xFF1A2E29)
+            stageBottom = Color(0xFF0C1714)
             hairline = Color(0x12FFFFFF)
             shadowSoft = Color(0x17000000)
             shadowSpot = Color(0x30000000)
-            bgTop = Color(0xFFF5F5F7)
-            bgBottom = Color(0xFFF5F5F7)
+            bgTop = Color(0xFFF3F5F1)
+            bgBottom = Color(0xFFF3F5F1)
             cardTop = Color(0xFFFFFFFF)
-            cardBottom = Color(0xFFFCFCFD)
-            glow = Color(0x220E7A5F)
-            glow2 = Color(0x000E7A5F)
+            cardBottom = Color(0xFFF7FBF9)
+            glow = Color(0x220F766E)
+            glow2 = Color(0x000F766E)
         }
     }
 }
@@ -127,31 +127,31 @@ object T {
      * 这类字体的行高比默认字体大，不给就会上下两行挤在一起。
      */
     val display = TextStyle(
-        fontSize = 54.sp,
-        lineHeight = 60.sp,
+        fontSize = 46.sp,
+        lineHeight = 52.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = (-2.2).sp,
+        letterSpacing = (-2.0).sp,
         fontFeatureSettings = "tnum"
     )
-    val h1 = TextStyle(fontSize = 31.sp, lineHeight = 38.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.6).sp)
-    val h2 = TextStyle(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.2).sp)
-    val body = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal)
-    val bodyM = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
-    val cap = TextStyle(fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.Normal)
-    val capM = TextStyle(fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
-    val micro = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
-    val title = TextStyle(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.2).sp)
+    val h1 = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.5).sp)
+    val h2 = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.2).sp)
+    val body = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
+    val bodyM = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+    val cap = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal)
+    val capM = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+    val micro = TextStyle(fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
+    val title = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.2).sp)
     val num = TextStyle(
-        fontSize = 22.sp,
-        lineHeight = 26.sp,
+        fontSize = 19.sp,
+        lineHeight = 23.sp,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum"
     )
     val numBig = TextStyle(
-        fontSize = 40.sp,
-        lineHeight = 45.sp,
+        fontSize = 33.sp,
+        lineHeight = 38.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = (-1.4).sp,
+        letterSpacing = (-1.2).sp,
         fontFeatureSettings = "tnum"
     )
 }

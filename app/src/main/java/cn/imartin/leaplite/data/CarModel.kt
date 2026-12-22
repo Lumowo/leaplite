@@ -25,6 +25,56 @@ data class ModelSpec(
         }
 }
 
+/**
+ * 当前登录车辆的实际能力。
+ *
+ * 车型表只决定座位数、是否有增程版本等硬件大类；账号共享权限以云端 rightList 为准。
+ * 云端没给数字权限码时不做激进隐藏，避免因为字段格式变化把 C10/C11 的正常按钮藏掉。
+ */
+data class VehicleCapabilities(
+    val model: ModelSpec,
+    val rights: Set<String> = emptySet(),
+    val abilities: Set<String> = emptySet(),
+    val moduleRights: Set<String> = emptySet(),
+    val state: CarState? = null
+) {
+    private val numericRights: Set<Int> =
+        rights.mapNotNull { it.trim().toIntOrNull() }.toSet()
+
+    /** 只有云端确实下发了数字权限码时才按权限隐藏；字符串权限体系保持兼容显示。 */
+    val permissionAware: Boolean = numericRights.isNotEmpty()
+
+    fun hasRight(vararg codes: Int): Boolean {
+        if (!permissionAware) return true
+        return codes.any { it in numericRights }
+    }
+
+    val thirdRow: Boolean get() = model.thirdRow
+    val hasFuelTank: Boolean get() = CarModel.hasFuel(state)
+
+    /** 首页/设置里的快捷动作是否可显示。页面跳转类动作不依赖车控权限。 */
+    fun supportsQuickAction(id: String): Boolean = when (id) {
+        "find" -> hasRight(120)
+        "trunk" -> hasRight(130)
+        "window" -> hasRight(230)
+        "lock", "unlock" -> hasRight(110)
+        "sunshade" -> hasRight(161, 240)
+        "climate" -> hasRight(170, 171)
+        else -> true
+    }
+
+    /** 193 开始/停止充电，公开协议标注 C10/B10 等新车型支持，最终仍由云端权限和车端执行决定。 */
+    val canRemoteChargeSwitch: Boolean get() = hasRight(193)
+
+    val summary: String
+        get() = buildList {
+            add(model.seatText)
+            add(if (hasFuelTank) "增程/燃油" else "纯电或未回报油量")
+            if (permissionAware) add("${numericRights.size} 项车控权限")
+            if (abilities.isNotEmpty()) add("${abilities.size} 项硬件标记")
+        }.joinToString(" · ")
+}
+
 object CarModel {
 
     private val table = listOf(
@@ -49,6 +99,18 @@ object CarModel {
     }
 
     fun of(v: VehicleInfo?): ModelSpec = of(v?.carType, v?.name)
+
+    fun capabilities(v: VehicleInfo?, state: CarState? = null): VehicleCapabilities =
+        VehicleCapabilities(
+            model = of(v),
+            rights = v?.rights ?: emptySet(),
+            abilities = v?.abilities ?: emptySet(),
+            moduleRights = v?.moduleRights ?: emptySet(),
+            state = state
+        )
+
+    fun capabilities(carType: String?, name: String?, state: CarState? = null): VehicleCapabilities =
+        VehicleCapabilities(model = of(carType, name), state = state)
 
     /** 实时判断有没有油：车端报了 3235 油量才算增程车在用油。 */
     fun hasFuel(s: CarState?): Boolean = s?.fuelPct != null
