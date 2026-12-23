@@ -1,7 +1,9 @@
 package cn.imartin.leaplite
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -86,6 +88,7 @@ import cn.imartin.leaplite.ui.T
 import cn.imartin.leaplite.ui.pressable
 import cn.imartin.leaplite.vm.MainViewModel
 import kotlinx.coroutines.delay
+import java.net.URLEncoder
 
 private val TABS = listOf(
     Triple("car", "首页", R.drawable.ic_tab_car),
@@ -105,6 +108,33 @@ private val SUB_TITLES = mapOf(
     "ops" to "操作记录",
     "settings" to "设置"
 )
+
+private fun openCarMap(context: Context, lat: Double, lon: Double): Boolean {
+    val geoUri = Uri.parse("geo:0,0?q=$lat,$lon&z=17")
+    val geoIntent = Intent(Intent.ACTION_VIEW, geoUri)
+
+    // 部分地图会把 geo q 括号中的百分号编码文案直接当作搜索词；默认高德时走它自己的标注协议。
+    @Suppress("DEPRECATION")
+    val defaultPackage = context.packageManager
+        .resolveActivity(geoIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        ?.activityInfo
+        ?.packageName
+
+    if (defaultPackage == "com.autonavi.minimap") {
+        val name = URLEncoder.encode("我的车", "UTF-8")
+        val amapUri = Uri.parse(
+            "androidamap://viewMap?sourceApplication=LeapLite&poiname=$name" +
+                "&lat=$lat&lon=$lon&dev=0"
+        )
+        val amapIntent = Intent(Intent.ACTION_VIEW, amapUri)
+        val canOpenAmap = amapIntent.resolveActivity(context.packageManager) != null
+        if (canOpenAmap && runCatching { context.startActivity(amapIntent) }.isSuccess) {
+            return true
+        }
+    }
+
+    return runCatching { context.startActivity(geoIntent) }.isSuccess
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -282,10 +312,7 @@ private fun Root(startRoute: String?) {
                             if (lat == null || lon == null) {
                                 vm.note("车还没上报坐标，先刷新一次车况")
                             } else {
-                                val uri = Uri.parse("geo:$lat,$lon?q=$lat,$lon(%E6%88%91%E7%9A%84%E8%BD%A6)")
-                                val ok = runCatching {
-                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                }.isSuccess
+                                val ok = openCarMap(ctx, lat, lon)
                                 if (!ok) vm.note("手机里没有能打开地图的应用")
                             }
                         }
