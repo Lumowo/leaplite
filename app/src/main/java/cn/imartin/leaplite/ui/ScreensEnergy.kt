@@ -3,6 +3,7 @@ package cn.imartin.leaplite.ui
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,27 +11,40 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import cn.imartin.leaplite.R
 import cn.imartin.leaplite.data.CarState
+import cn.imartin.leaplite.data.ChargeDetail
+import cn.imartin.leaplite.data.ChargeSession
+import cn.imartin.leaplite.data.ConsumptionDay
+import cn.imartin.leaplite.data.DayDetail
+import cn.imartin.leaplite.data.Ledger
+import cn.imartin.leaplite.data.OpLog
 import cn.imartin.leaplite.data.Sample
 import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
@@ -61,6 +75,8 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
     var ptcAsk by remember { mutableStateOf(false) }
     var ptcPending by remember { mutableStateOf<Boolean?>(null) }
     var ptcAt by remember { mutableStateOf(0L) }
+    var selectedDay by remember { mutableStateOf<ConsumptionDay?>(null) }
+    var selectedCharge by remember { mutableStateOf<ChargeSession?>(null) }
     LaunchedEffect(heating, ptcPending) {
         if (ptcPending != null && heating == ptcPending) ptcPending = null
     }
@@ -93,7 +109,6 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                                 else -> "未插枪"
                             }
                         )
-                        st.plan?.let { append(" · 上限 ${it.percent}%") }
                     },
                     style = T.micro.copy(fontSize = 10.sp),
                     color = D.ink3
@@ -106,86 +121,90 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         // 充电主卡：电量环 + 关键充电指标，开始/停止操作放在首屏
         val charging = s?.charging == true
         val plugged = (s?.chargeConn ?: 0) in 1..4
-        val chargeStateText = when {
-            charging -> "充电中"
-            plugged -> "已插枪 · 未充电"
-            else -> "未插枪"
+        val connectorText = when {
+            s?.dcFast == true -> "直流快充"
+            plugged -> "交流慢充"
+            else -> "未连接"
         }
-        VCard(pad = 14) {
+        VCard(pad = 12) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(
                     ratio = ((s?.soc ?: 0.0) / 100.0).toFloat(),
-                    size = 104,
-                    stroke = 9,
+                    size = 84,
+                    stroke = 8,
                     color = if (charging) D.accent else D.accent.copy(alpha = 0.55f),
                     track = D.line
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                n0(s?.soc),
-                                style = T.display.copy(
-                                    fontSize = 27.sp,
-                                    lineHeight = 31.sp,
-                                    letterSpacing = (-1.4).sp
-                                ),
-                                color = D.ink
-                            )
-                            Text(
-                                "%",
-                                style = T.capM.copy(fontSize = 13.sp),
-                                color = D.ink3,
-                                modifier = Modifier.padding(bottom = 6.dp)
-                            )
-                        }
-                        Text(
-                            chargeStateText,
-                            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.3.sp),
-                            color = if (charging) D.accent else D.ink3,
-                            maxLines = 1
-                        )
-                    }
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "剩余续航",
-                        style = T.cap.copy(fontSize = 11.5.sp),
-                        color = D.ink3
-                    )
-                    Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            n0(s?.range),
-                            style = T.num.copy(fontSize = 25.sp, letterSpacing = (-1.2).sp),
+                            n0(s?.soc),
+                            style = T.display.copy(
+                                fontSize = 22.sp,
+                                lineHeight = 26.sp,
+                                letterSpacing = (-1.1).sp
+                            ),
                             color = D.ink
                         )
                         Text(
-                            " km",
-                            style = T.cap.copy(fontSize = 12.sp),
+                            "%",
+                            style = T.capM.copy(fontSize = 11.sp),
                             color = D.ink3,
                             modifier = Modifier.padding(bottom = 4.dp)
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (charging) D.accentSoft else D.bg)
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            if (s?.dcFast == true) "直流快充" else if (plugged) "交流慢充" else "充电枪未连接",
-                            style = T.capM.copy(fontSize = 11.sp),
-                            color = if (charging || plugged) D.accent else D.ink3,
-                            maxLines = 1
+                            "剩余续航",
+                            style = T.cap.copy(fontSize = 11.sp),
+                            color = D.ink3
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (plugged) D.accentSoft else D.bg)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                connectorText,
+                                style = T.micro.copy(fontSize = 9.sp),
+                                color = if (plugged) D.accent else D.ink3,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(1.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            n0(s?.range),
+                            style = T.num.copy(fontSize = 24.sp, letterSpacing = (-1.1).sp),
+                            color = D.ink
+                        )
+                        Text(
+                            " km",
+                            style = T.cap.copy(fontSize = 11.sp),
+                            color = D.ink3,
+                            modifier = Modifier.padding(bottom = 3.dp)
                         )
                     }
+                    Spacer(Modifier.height(7.dp))
+                    Bar(
+                        ratio = ((s?.soc ?: 0.0) / 100.0).toFloat(),
+                        tint = if (charging) D.accent else D.accent.copy(alpha = 0.45f),
+                        height = 5
+                    )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+
             Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+            Spacer(Modifier.height(8.dp))
+
             MiniStats(
                 listOf(
                     MiniSpec(
@@ -213,7 +232,8 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 ),
                 tint = D.accent
             )
-            Spacer(Modifier.height(12.dp))
+
+            Spacer(Modifier.height(10.dp))
             if (capabilities.canRemoteChargeSwitch) {
                 Btn(if (charging) "停止充电" else "开始充电", primary = !charging) {
                     vm.chargeSwitch(!charging)
@@ -325,7 +345,11 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 list.forEachIndexed { i, it ->
                     if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .pressable { selectedCharge = list[i] }
+                            .padding(vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -357,6 +381,12 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                             style = T.capM.copy(fontSize = 12.sp),
                             color = D.ink2
                         )
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            "›",
+                            style = T.capM.copy(fontSize = 17.sp),
+                            color = D.ink3
+                        )
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -370,6 +400,88 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             }
         }
         Gap(9)
+
+        // 耗电历史：按日末 SOC 差 + 当日充电量还原，和充电历史使用同一套本机快照。
+        VCard(pad = 14) {
+            val consumption = st.consumptions
+            CardHead(
+                "耗电历史",
+                when {
+                    consumption.isEmpty() -> "多攒几天里程和电量"
+                    else -> "近 ${consumption.size} 天 · 本机估算"
+                },
+                icon = R.drawable.ic_v_chart,
+                big = true
+            )
+            if (consumption.isEmpty()) {
+                Text(
+                    "每天刷新车况并留下里程、电量记录后，App 会结合当天充电量估算耗电。数据只存本机，不会上传行程。",
+                    style = T.cap.copy(fontSize = 12.sp),
+                    color = D.ink3
+                )
+            } else {
+                consumption.forEachIndexed { i, it ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .pressable { selectedDay = consumption[i] }
+                            .padding(vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(D.accentSoft),
+                            contentAlignment = Alignment.Center
+                        ) { VIcon(R.drawable.ic_v_chart, 15, D.accent) }
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${dayOf(it.endTs)} · ${n0(it.km)} km",
+                                style = T.capM.copy(fontSize = 12.sp),
+                                color = D.ink
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                buildString {
+                                    append("${n0(it.startSoc)}% → ${n0(it.endSoc)}%")
+                                    val efficiency = it.efficiencyKwh100
+                                    if (efficiency != null) {
+                                        append(" · ")
+                                        append(String.format(Locale.CHINA, "%.1f", efficiency))
+                                        append(" kWh/100km")
+                                    } else if (it.km < 1.0) {
+                                        append(" · 驻车/车内用电")
+                                    }
+                                },
+                                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                                color = D.ink3
+                            )
+                        }
+                        Text(
+                            "≈${String.format(Locale.CHINA, "%.1f", it.usedKwh)} 度",
+                            style = T.capM.copy(fontSize = 12.sp),
+                            color = D.ink2
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Text(
+                            "›",
+                            style = T.capM.copy(fontSize = 17.sp),
+                            color = D.ink3
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "按日末电量差并加回区间充电量估算，包含行驶、空调和驻车用电；不是车端行程电耗。" +
+                        "跨天太久、充电采样缺失或里程回退的日期不展示。",
+                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                    color = D.ink3
+                )
+            }
+        }
+        Gap(9)
+
         VCard(pad = 14) {
             CardHead(
                 "近 7 天电量",
@@ -522,8 +634,6 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 color = D.ink3
             )
         }
-        Gap(9)
-        EmptyHint("部分车型不支持主动开始 / 停止充电")
     }
 
     if (ptcAsk) {
@@ -541,6 +651,33 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 vm.ptc(true)
             },
             onCancel = { ptcAsk = false }
+        )
+    }
+
+    val ctx = LocalContext.current
+    val selected = selectedDay
+    if (selected != null) {
+        val detail by produceState<DayDetail?>(null, selected) {
+            value = Ledger.dayDetail(ctx, vm.repo.vin(), selected)
+        }
+        DayDetailDialog(
+            day = selected,
+            detail = detail,
+            onClose = { selectedDay = null },
+            onCopy = { vm.note("已复制") }
+        )
+    }
+
+    val selectedChargeSession = selectedCharge
+    if (selectedChargeSession != null) {
+        val detail by produceState<ChargeDetail?>(null, selectedChargeSession) {
+            value = Ledger.chargeDetail(ctx, vm.repo.vin(), selectedChargeSession)
+        }
+        ChargeDetailDialog(
+            session = selectedChargeSession,
+            detail = detail,
+            onClose = { selectedCharge = null },
+            onCopy = { vm.note("已复制") }
         )
     }
 }
@@ -680,3 +817,380 @@ private fun dayOf(ts: Long): String = runCatching {
         .toLocalDate()
         .let { "${it.monthValue}/${it.dayOfMonth}" }
 }.getOrDefault("—")
+
+/** 时间戳 → 12/24 08:15，每日详情的跨快照区间用。 */
+private fun mdHm(ts: Long): String = runCatching {
+    val t = java.time.Instant.ofEpochMilli(ts)
+        .atZone(java.time.ZoneId.systemDefault())
+    "${t.monthValue}/${t.dayOfMonth} ${String.format(Locale.CHINA, "%02d:%02d", t.hour, t.minute)}"
+}.getOrDefault("—")
+
+@Composable
+private fun DayDetailDialog(
+    day: ConsumptionDay,
+    detail: DayDetail?,
+    onClose: () -> Unit,
+    onCopy: () -> Unit
+) {
+    val allOps = detail?.ops ?: emptyList()
+
+    Dialog(onDismissRequest = onClose) {
+        val shape = RoundedCornerShape(24.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 690.dp)
+                .shadow(24.dp, shape, clip = false, ambientColor = D.shadowSoft, spotColor = D.shadowSpot)
+                .clip(shape)
+                .background(D.card)
+                .border(1.dp, D.line, shape)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "${dayOf(day.endTs)} 详情",
+                        style = T.h2.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                        color = D.ink
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "${mdHm(day.startTs)} → ${mdHm(day.endTs)}",
+                        style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                        color = D.ink3
+                    )
+                    Text(
+                        "总里程 ${n0(day.startOdo)} → ${n0(day.endOdo)} km",
+                        style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                        color = D.ink3
+                    )
+                }
+                Text(
+                    "关闭",
+                    style = T.capM.copy(fontSize = 12.sp),
+                    color = D.accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(D.accentSoft)
+                        .pressable { onClose() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+
+            Spacer(Modifier.height(13.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DetailMetric("行驶里程", "${n0(day.km)} km", Modifier.weight(1f))
+                DetailMetric("估算耗电", "${String.format(Locale.CHINA, "%.1f", day.usedKwh)} 度", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DetailMetric(
+                    "百公里电耗",
+                    day.efficiencyKwh100?.let { String.format(Locale.CHINA, "%.1f", it) + " 度" }
+                        ?: if (day.km < 1.0) "驻车用电" else "—",
+                    Modifier.weight(1f)
+                )
+                DetailMetric("区间充入", "${String.format(Locale.CHINA, "%.1f", day.chargedKwh)} 度", Modifier.weight(1f))
+            }
+
+            Spacer(Modifier.height(15.dp))
+            DetailSectionTitle("充电补能", if (detail == null) "读取中" else "${detail.charges.size} 段")
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(D.bg)
+                    .padding(horizontal = 12.dp)
+            ) {
+                when {
+                    detail == null -> DetailEmptyText("正在读取当天充电采样…")
+                    detail.charges.isEmpty() -> DetailEmptyText("这个区间没有识别到充电段")
+                    else -> detail.charges.forEachIndexed { i, charge ->
+                        if (i > 0) {
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+                        }
+                        val s = charge.session
+                        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${mdHm(s.startTs)} → ${mdHm(s.endTs)}",
+                                    style = T.capM.copy(fontSize = 12.sp),
+                                    color = D.ink,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    "${String.format(Locale.CHINA, "%.1f", charge.allocatedKwh)} 度",
+                                    style = T.capM.copy(fontSize = 12.sp),
+                                    color = D.accent
+                                )
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                buildString {
+                                    append("${n0(s.startSoc)}% → ${n0(s.endSoc)}%")
+                                    append(" · 整段 ${String.format(Locale.CHINA, "%.1f", s.kwh)} 度")
+                                    append(" · ${s.minutes} 分钟")
+                                    s.avgKw?.takeIf { it > 0 }?.let {
+                                        append(" · 均功率 ${String.format(Locale.CHINA, "%.1f", it)} kW")
+                                    }
+                                },
+                                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                                color = D.ink3
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(15.dp))
+            DetailOpsSection(
+                ops = allOps,
+                loading = detail == null,
+                emptyText = "这个统计区间没有车控、刷新、设置或账号操作。",
+                filteredEmptyText = "重点操作没有异常；点右上角「全部记录」可看刷新和设置变更。",
+                onCopy = onCopy
+            )
+
+            Spacer(Modifier.height(11.dp))
+            Text(
+                "统计区间为上一次有效车况快照到本次快照，不一定对应完整自然日；跨天太久或采样缺失的日期不会生成耗电记录。" +
+                    "操作流水只保留最近 2000 条。",
+                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                color = D.ink3
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChargeDetailDialog(
+    session: ChargeSession,
+    detail: ChargeDetail?,
+    onClose: () -> Unit,
+    onCopy: () -> Unit
+) {
+    Dialog(onDismissRequest = onClose) {
+        val shape = RoundedCornerShape(24.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 690.dp)
+                .shadow(24.dp, shape, clip = false, ambientColor = D.shadowSoft, spotColor = D.shadowSpot)
+                .clip(shape)
+                .background(D.card)
+                .border(1.dp, D.line, shape)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "${dayOf(session.startTs)} 充电详情",
+                        style = T.h2.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                        color = D.ink
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "${mdHm(session.startTs)} → ${mdHm(session.endTs)}",
+                        style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                        color = D.ink3
+                    )
+                }
+                Text(
+                    "关闭",
+                    style = T.capM.copy(fontSize = 12.sp),
+                    color = D.accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(D.accentSoft)
+                        .pressable { onClose() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+
+            Spacer(Modifier.height(13.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(D.accentSoft)
+                    .padding(horizontal = 12.dp, vertical = 11.dp)
+            ) {
+                Text(
+                    "${n0(session.startSoc)}% → ${n0(session.endSoc)}%" +
+                        " · +${String.format(Locale.CHINA, "%.0f", session.endSoc - session.startSoc)}%",
+                    style = T.capM.copy(fontSize = 14.sp),
+                    color = D.accent
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "SOC 上升量按电池容量估算，不是充电桩账单电量。",
+                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                    color = D.ink2
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DetailMetric("估算电量", "${String.format(Locale.CHINA, "%.1f", session.kwh)} 度", Modifier.weight(1f))
+                DetailMetric("估算电费", "${String.format(Locale.CHINA, "%.1f", session.fee)} 元", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DetailMetric("充电时长", "${session.minutes} 分钟", Modifier.weight(1f))
+                DetailMetric(
+                    "平均功率",
+                    session.avgKw?.takeIf { it > 0 }?.let { String.format(Locale.CHINA, "%.1f", it) + " kW" } ?: "—",
+                    Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DetailMetric(
+                    "峰值功率",
+                    detail?.maxKw?.let { String.format(Locale.CHINA, "%.1f", it) + " kW" }
+                        ?: if (detail == null) "读取中" else "—",
+                    Modifier.weight(1f)
+                )
+                DetailMetric(
+                    "采样点",
+                    if (detail == null) "读取中" else "${detail.sampleCount} 个",
+                    Modifier.weight(1f)
+                )
+            }
+
+            Spacer(Modifier.height(15.dp))
+            DetailOpsSection(
+                ops = detail?.ops ?: emptyList(),
+                loading = detail == null,
+                emptyText = "这次充电时间段内没有车控、刷新、设置或账号操作。",
+                filteredEmptyText = "重点操作没有异常；点右上角「全部记录」可看刷新和设置变更。",
+                onCopy = onCopy
+            )
+
+            Spacer(Modifier.height(11.dp))
+            Text(
+                "充电段由连续上升的 SOC 采样合并；采样间隔过大或充电中出现明显掉电时，可能被拆成多段。",
+                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                color = D.ink3
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailOpsSection(
+    ops: List<OpLog>,
+    loading: Boolean,
+    emptyText: String,
+    filteredEmptyText: String,
+    onCopy: () -> Unit
+) {
+    var showAll by remember { mutableStateOf(false) }
+    var openOp by remember(showAll) { mutableStateOf(-1) }
+    val visibleOps = if (showAll) {
+        ops
+    } else {
+        ops.filter { it.ok != 1 || it.kind == "cmd" || it.kind == "auth" || it.kind == "io" }
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        DetailSectionTitle(
+            "操作记录",
+            if (loading) "读取中" else "${visibleOps.size}/${ops.size} 条",
+            modifier = Modifier.weight(1f)
+        )
+        if (ops.isNotEmpty()) {
+            Text(
+                if (showAll) "只看重点" else "全部记录",
+                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                color = D.accent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(D.accentSoft)
+                    .pressable {
+                        showAll = !showAll
+                        openOp = -1
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(D.bg)
+            .padding(horizontal = 12.dp)
+    ) {
+        when {
+            loading -> DetailEmptyText("正在读取操作记录…")
+            visibleOps.isEmpty() && ops.isEmpty() -> DetailEmptyText(emptyText)
+            visibleOps.isEmpty() -> DetailEmptyText(filteredEmptyText)
+            else -> visibleOps.forEachIndexed { i, op ->
+                if (i > 0) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+                }
+                OpRow(
+                    o = op,
+                    expanded = openOp == i,
+                    onTap = { openOp = if (openOp == i) -1 else i },
+                    onCopy = onCopy
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(D.bg)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text(
+            label,
+            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+            color = D.ink3
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            value,
+            style = T.capM.copy(fontSize = 14.sp),
+            color = D.ink
+        )
+    }
+}
+
+@Composable
+private fun DetailSectionTitle(title: String, trailing: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().padding(bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            style = T.capM.copy(fontSize = 13.sp),
+            color = D.ink,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            trailing,
+            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+            color = D.ink3
+        )
+    }
+}
+
+@Composable
+private fun DetailEmptyText(text: String) {
+    Text(
+        text,
+        style = T.cap.copy(fontSize = 12.sp),
+        color = D.ink3,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)
+    )
+}

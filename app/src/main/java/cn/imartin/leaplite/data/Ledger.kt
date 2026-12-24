@@ -7,7 +7,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /** 一天一条快照：当天最后一次读到的总里程与电量。 */
-data class DaySnap(val day: String, val odo: Double, val soc: Double)
+data class DaySnap(val day: String, val odo: Double, val soc: Double, val ts: Long = 0L)
 
 /**
  * 一个月（或一年）的账：跑了多少、用了几天、大概充了多少电。
@@ -40,6 +40,46 @@ data class ChargeSession(
     val minutes: Long get() = ((endTs - startTs) / 60000L).coerceAtLeast(0L)
     val fee: Double get() = kwh * price
 }
+
+/**
+ * 一天的耗电估算：日末 SOC 差值要加回区间内充入的电量，才是这段时间用掉的电。
+ * 包含行驶、空调和驻车用电；若车辆靠燃油发电，燃油转化的电量无法从这里区分。
+ */
+data class ConsumptionDay(
+    val day: String,
+    val startTs: Long,
+    val endTs: Long,
+    val startOdo: Double,
+    val endOdo: Double,
+    val startSoc: Double,
+    val endSoc: Double,
+    val km: Double,
+    val usedKwh: Double,
+    val chargedKwh: Double,
+    /** 百公里电耗；当天里程太短或没有有效耗电时为 null。 */
+    val efficiencyKwh100: Double?
+)
+
+/** 某一耗电统计区间内的充电段；跨边界充电按时间分摊出本区间电量。 */
+data class DayCharge(
+    val session: ChargeSession,
+    val allocatedKwh: Double
+)
+
+/** 每日详情：耗电估算、区间内充电和操作流水。 */
+data class DayDetail(
+    val consumption: ConsumptionDay,
+    val charges: List<DayCharge>,
+    val ops: List<OpLog>
+)
+
+/** 单次充电详情：合并后的充电段、采样统计和同区间操作流水。 */
+data class ChargeDetail(
+    val session: ChargeSession,
+    val ops: List<OpLog>,
+    val sampleCount: Int,
+    val maxKw: Double?
+)
 
 /**
  * 一条操作记录：谁、什么时候、做了什么、成没成。
@@ -161,6 +201,35 @@ object Ledger {
         return out
     }
 
+    /** 某个时间区间内的操作记录，新的在前；每日详情用，不影响全局最近 60 条状态。 */
+    fun opsBetween(
+        ctx: Context,
+        vin: String?,
+        startTs: Long,
+        endTs: Long,
+        limit: Int = 300
+    ): List<OpLog> {
+        if (vin.isNullOrEmpty() || endTs < startTs) return emptyList()
+        val out = ArrayList<OpLog>()
+        runCatching {
+            db(ctx).rawQuery(
+                "SELECT ts,kind,label,ok,detail FROM op " +
+                    "WHERE vin=? AND ts>=? AND ts<=? ORDER BY ts DESC, id DESC LIMIT ?",
+                arrayOf(vin, startTs.toString(), endTs.toString(), limit.toString())
+            ).use { c ->
+                while (c.moveToNext()) {
+                    out.add(
+                        OpLog(
+                            c.getLong(0), c.getString(1), c.getString(2), c.getInt(3),
+                            if (c.isNull(4)) null else c.getString(4)
+                        )
+                    )
+                }
+            }
+        }
+        return out
+    }
+
     /** 本车一共存了多少条（不是页面显示的那 60 条）：用来确认"到底写进去没有" */
     fun opCount(ctx: Context, vin: String?): Int {
         if (vin.isNullOrEmpty()) return 0
@@ -212,7 +281,12 @@ object Ledger {
      * 充电历史：把连续上升的 SOC 采样合并成一次充电。
      * 断点：SOC 掉超过 1%、或两次采样隔了 3 天以上；只保留估算 ≥1 kWh 的段。
      */
-    fun sessions(ctx: Context, vin: String?, limit: Int = 8): List<ChargeSession> {
+    fun sessions(
+        ctx: Context,
+        vin: String?,
+        limit: Int = 8,
+        minKwh: Double = 1.0
+    ): List<ChargeSession> {
         if (vin.isNullOrEmpty()) return emptyList()
         val pack = packOf(ctx)
         val price = priceOf(ctx)
@@ -237,7 +311,7 @@ object Ledger {
             val e = end ?: return
             val gain = e.soc - s.soc
             val kwh = gain / 100.0 * pack
-            if (kwh >= 1.0) {
+            if (kwh >= minKwh) {
                 out.add(
                     ChargeSession(
                         startTs = s.ts,
@@ -282,15 +356,141 @@ object Ledger {
         return out.sortedByDescending { it.startTs }.take(limit)
     }
 
+    /**
+     * 耗电历史：把相邻两天的日末 SOC 差，加回区间内充电段估算电量。
+     * 只保留日期间隔不超过 3 天、里程没有回退且充电采样没有明显缺失的区间。
+     */
+    fun consumptionDays(ctx: Context, vin: String?, limit: Int = 14): List<ConsumptionDay> {
+        if (vin.isNullOrEmpty()) return emptyList()
+        val days = load(ctx, vin).filter { it.soc >= 0.0 }
+        if (days.size < 2) return emptyList()
+
+        val pack = packOf(ctx)
+        // 耗电还原不能漏掉小于 1 kWh 的补电段；列表展示阈值仍由默认参数控制。
+        val charges = sessions(ctx, vin, 500, 0.0)
+        val zone = java.time.ZoneId.systemDefault()
+        val dayMs = 24L * 60L * 60_000L
+        fun dateStart(d: LocalDate): Long =
+            d.atStartOfDay(zone).toInstant().toEpochMilli()
+
+        val out = ArrayList<ConsumptionDay>()
+        for (i in 1 until days.size) {
+            val prev = days[i - 1]
+            val cur = days[i]
+            val pd = runCatching { LocalDate.parse(prev.day) }.getOrNull() ?: continue
+            val cd = runCatching { LocalDate.parse(cur.day) }.getOrNull() ?: continue
+            val gap = java.time.temporal.ChronoUnit.DAYS.between(pd, cd)
+            if (gap !in 1..3) continue
+
+            val km = cur.odo - prev.odo
+            if (km < 0.0) continue
+
+            val startTs = if (prev.ts > 0L) prev.ts else dateStart(pd)
+            val endTs = if (cur.ts > 0L) cur.ts else dateStart(cd) + dayMs - 1L
+            if (endTs <= startTs) continue
+
+            val chargedKwh = charges.sumOf { overlapChargeKwh(it, startTs, endTs) }
+            val rawUsedKwh = (prev.soc - cur.soc) / 100.0 * pack + chargedKwh
+
+            // 充电段明显缺失时，SOC 上涨无法被加回，算出来会是较大的负数；这一天不硬凑。
+            if (rawUsedKwh < -1.0) continue
+            val usedKwh = rawUsedKwh.coerceAtLeast(0.0)
+
+            // 里程太短且没有明显驻车耗电时，不生成一条噪声记录。
+            if (km < 1.0 && usedKwh < 1.0) continue
+
+            out.add(
+                ConsumptionDay(
+                    day = cur.day,
+                    startTs = startTs,
+                    endTs = endTs,
+                    startOdo = prev.odo,
+                    endOdo = cur.odo,
+                    startSoc = prev.soc,
+                    endSoc = cur.soc,
+                    km = km.coerceAtLeast(0.0),
+                    usedKwh = usedKwh,
+                    chargedKwh = chargedKwh,
+                    efficiencyKwh100 = if (km >= 1.0 && usedKwh >= 0.05) {
+                        usedKwh / km * 100.0
+                    } else {
+                        null
+                    }
+                )
+            )
+        }
+        return out.sortedByDescending { it.endTs }.take(limit)
+    }
+
+    /** 单日详情：耗电卡片对应的快照区间、区间内充电段和操作流水。 */
+    fun dayDetail(ctx: Context, vin: String?, day: ConsumptionDay): DayDetail {
+        val charges = if (vin.isNullOrEmpty()) {
+            emptyList()
+        } else {
+            sessions(ctx, vin, 500, 0.0).mapNotNull { session ->
+                val kwh = overlapChargeKwh(session, day.startTs, day.endTs)
+                if (kwh >= 0.05) DayCharge(session, kwh) else null
+            }.sortedBy { it.session.startTs }
+        }
+        val ops = opsBetween(ctx, vin, day.startTs, day.endTs)
+        return DayDetail(day, charges, ops)
+    }
+
+    /** 单次充电详情：采样点数、峰值功率和同一时间段的操作记录。 */
+    fun chargeDetail(ctx: Context, vin: String?, session: ChargeSession): ChargeDetail {
+        val ops = opsBetween(ctx, vin, session.startTs, session.endTs)
+        var sampleCount = 0
+        var maxKw: Double? = null
+        if (!vin.isNullOrEmpty()) {
+            runCatching {
+                db(ctx).rawQuery(
+                    "SELECT COUNT(*), MAX(kw) FROM snap " +
+                        "WHERE vin=? AND ts>=? AND ts<=?",
+                    arrayOf(vin, session.startTs.toString(), session.endTs.toString())
+                ).use { c ->
+                    if (c.moveToFirst()) {
+                        sampleCount = c.getInt(0)
+                        if (!c.isNull(1)) {
+                            val kw = c.getDouble(1)
+                            if (kw > 0.0) maxKw = kw
+                        }
+                    }
+                }
+            }
+        }
+        return ChargeDetail(session, ops, sampleCount, maxKw)
+    }
+
+    /** 充电段跨越日快照边界时，按时间重叠比例把估算电量分摊到对应区间。 */
+    private fun overlapChargeKwh(session: ChargeSession, startTs: Long, endTs: Long): Double {
+        val sessionDuration = session.endTs - session.startTs
+        if (sessionDuration <= 0L) {
+            return if (session.startTs in startTs..endTs) session.kwh else 0.0
+        }
+        val overlapStart = maxOf(session.startTs, startTs)
+        val overlapEnd = minOf(session.endTs, endTs)
+        if (overlapEnd <= overlapStart) return 0.0
+        return session.kwh * (overlapEnd - overlapStart).toDouble() / sessionDuration.toDouble()
+    }
+
     private fun load(ctx: Context, vin: String?): List<DaySnap> {
         if (vin.isNullOrEmpty()) return emptyList()
         val out = ArrayList<DaySnap>()
         runCatching {
             db(ctx).rawQuery(
-                "SELECT d,odo,soc FROM day WHERE vin=? ORDER BY d ASC",
+                "SELECT d,odo,soc,ts FROM day WHERE vin=? ORDER BY d ASC",
                 arrayOf(vin)
             ).use { c ->
-                while (c.moveToNext()) out.add(DaySnap(c.getString(0), c.getDouble(1), c.getDouble(2)))
+                while (c.moveToNext()) {
+                    out.add(
+                        DaySnap(
+                            day = c.getString(0),
+                            odo = c.getDouble(1),
+                            soc = c.getDouble(2),
+                            ts = c.getLong(3)
+                        )
+                    )
+                }
             }
         }
         return out

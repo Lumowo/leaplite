@@ -156,7 +156,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
 
 /** 一行记录：时间 · 做了什么 · 结果；点开看类别、原因，并能复制整条。 */
 @Composable
-private fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit, onCopy: () -> Unit) {
+internal fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit, onCopy: () -> Unit) {
     val ctx = LocalContext.current
     val (tint, word) = opResult(o.ok)
     Column(

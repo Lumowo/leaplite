@@ -61,6 +61,8 @@ data class Ui(
     val ledgerDays: Int = 0,
     /** 充电历史（本机快照合并出来的） */
     val sessions: List<cn.imartin.leaplite.data.ChargeSession> = emptyList(),
+    /** 耗电历史（日快照和充电段合并估算） */
+    val consumptions: List<cn.imartin.leaplite.data.ConsumptionDay> = emptyList(),
     /** 账本口径：电池容量（kWh） */
     val packKwh: Double = 70.0,
     /** 账本口径：电费单价（元/度） */
@@ -294,6 +296,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ledgerYear = Ledger.year(getApplication(), repo.vin()),
                 ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
                 sessions = Ledger.sessions(getApplication(), repo.vin()),
+                consumptions = Ledger.consumptionDays(getApplication(), repo.vin()),
                 packKwh = repo.store.packKwh,
                 priceYuan = repo.store.priceYuan,
                 pollSec = repo.store.pollSec,
@@ -398,7 +401,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ledger = Ledger.months(getApplication(), repo.vin()),
                     ledgerYear = Ledger.year(getApplication(), repo.vin()),
                     ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
-                    sessions = Ledger.sessions(getApplication(), repo.vin())
+                    sessions = Ledger.sessions(getApplication(), repo.vin()),
+                    consumptions = Ledger.consumptionDays(getApplication(), repo.vin())
                 )
             }
         }
@@ -533,7 +537,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 ledger = Ledger.months(getApplication(), repo.vin()),
                 ledgerYear = Ledger.year(getApplication(), repo.vin()),
-                sessions = Ledger.sessions(getApplication(), repo.vin())
+                sessions = Ledger.sessions(getApplication(), repo.vin()),
+                consumptions = Ledger.consumptionDays(getApplication(), repo.vin())
             )
         }
     }
@@ -554,7 +559,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ledger = Ledger.months(getApplication(), repo.vin()),
                 ledgerYear = Ledger.year(getApplication(), repo.vin()),
                 ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
-                sessions = Ledger.sessions(getApplication(), repo.vin())
+                sessions = Ledger.sessions(getApplication(), repo.vin()),
+                consumptions = Ledger.consumptionDays(getApplication(), repo.vin())
             )
         }
         repo.cachedState()?.let { (cached, at) ->
@@ -619,7 +625,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             ledger = Ledger.months(ctx, repo.vin()),
                             ledgerYear = Ledger.year(ctx, repo.vin()),
                             ledgerDays = Ledger.dayCount(ctx, repo.vin()),
-                            sessions = Ledger.sessions(ctx, repo.vin())
+                            sessions = Ledger.sessions(ctx, repo.vin()),
+                            consumptions = Ledger.consumptionDays(ctx, repo.vin())
                         )
                     }
                     say(
