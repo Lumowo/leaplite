@@ -63,27 +63,3 @@ internal fun tokenLeftTextOf(at: Long, loggedIn: Boolean, now: Long = System.cur
 /** 诊断信息里用的 HH:mm；原本借的是 ui 包里那个，vm 不该反向依赖 ui，所以自带一份。 */
 private fun hhmmOf(ts: Long): String =
     java.text.SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(java.util.Date(ts))
-
-/**
- * 「复制诊断信息」的正文：不含手机号、token 和完整 VIN。
- * 设备与版本由调用方传进来，这里只负责拼。
- */
-internal fun buildDiagText(
-    versionName: String,
-    versionCode: Int,
-    buildTime: String,
-    device: String,
-    carCode: String,
-    loggedIn: Boolean,
-    recentErrors: List<String>
-): String = buildString {
-    appendLine("轻驭 v$versionName (code $versionCode) · 构建 $buildTime")
-    appendLine("设备：$device")
-    appendLine("车型：$carCode · 登录态：${if (loggedIn) "已登录" else "未登录"}")
-    if (recentErrors.isNotEmpty()) {
-        appendLine("最近错误：")
-        recentErrors.forEach { appendLine("  $it") }
-    } else {
-        appendLine("最近错误：本次会话暂无记录")
-    }
-}

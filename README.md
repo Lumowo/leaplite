@@ -64,7 +64,7 @@ leaplite.keyPassword=******
 
 ## 更新记录
 
-详见 [CHANGELOG.md](CHANGELOG.md)。当前版本 **1.67（versionCode 71）**。
+详见 [CHANGELOG.md](CHANGELOG.md)。当前版本 **2.0（versionCode 80）**。
 
 ## 许可
 

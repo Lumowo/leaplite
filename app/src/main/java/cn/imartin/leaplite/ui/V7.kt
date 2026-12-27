@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -710,9 +709,6 @@ fun XRow(labels: List<String>, modifier: Modifier = Modifier) {
         }
     }
 }
-
-/** 关闭态的灰环（空调环、电量环关闭时用）。 */
-val dimTrack: Color get() = if (D.isDark) Color(0x14FFFFFF) else Color(0x0F000000)
 
 /** 四轮胎压：左右两列数值 + 中间俯视车身图，轮子颜色跟着压力走。 */
 @Composable

@@ -2,7 +2,6 @@ package cn.imartin.leaplite.data
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import org.json.JSONArray
 import org.json.JSONObject
 
 /** 一趟识别完成的行程：起止时间、里程（表显差与轨迹长度取大者）、SOC 变化与轨迹点。 */
@@ -21,7 +20,6 @@ data class TripRecord(
     val minutes: Long get() = ((endTs - startTs) / 60_000L).coerceAtLeast(0L)
     fun usedKwh(packKwh: Double): Double = ((startSoc - endSoc).coerceAtLeast(0.0) / 100.0) * packKwh
 
-    fun startLatLon(): Pair<Double, Double>? = pts.firstOrNull()
     fun endLatLon(): Pair<Double, Double>? = pts.lastOrNull()
 
     companion object {

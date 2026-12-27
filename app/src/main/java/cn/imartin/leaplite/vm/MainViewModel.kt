@@ -1167,8 +1167,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         LedgerIO(getApplication(), _st, viewModelScope, repo, ::say, ::fail, ::op)
     }
 
-    private fun reloadLedger() = ledgerIO.reload()
-
     fun setPack(kwh: Double) = ledgerIO.setPack(kwh)
 
     fun setPrice(yuan: Double) = ledgerIO.setPrice(yuan)
@@ -1191,22 +1189,4 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openReleasePage(url: String? = null) = updates.openReleasePage(url)
 
     fun openUrl(url: String) = updates.openUrl(url)
-    /** 供「复制诊断信息」：不含手机号、token 和完整 VIN。 */
-    fun diagnosticText(): String {
-        val ctx = getApplication<Application>()
-        val (vn, vc) = UpdateChecker.currentVersion(ctx)
-        val v = _st.value.vehicles.firstOrNull { it.vin == repo.vin() }
-        val car = cn.imartin.leaplite.data.CarModel.of(v).code
-        val device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / " +
-            "Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})"
-        return buildDiagText(
-            versionName = vn,
-            versionCode = vc,
-            buildTime = cn.imartin.leaplite.BuildConfig.BUILD_TIME,
-            device = device,
-            carCode = car,
-            loggedIn = repo.loggedIn(),
-            recentErrors = _st.value.recentErrors.take(5)
-        )
-    }
 }
