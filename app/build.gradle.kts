@@ -34,7 +34,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 80
-        versionName = "2.0"
+        versionName = "2.0.0"
         buildConfigField("String", "BUILD_TIME", "\"$buildStamp\"")
     }
 
