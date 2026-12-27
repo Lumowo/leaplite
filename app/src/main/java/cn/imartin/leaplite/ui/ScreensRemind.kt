@@ -250,7 +250,12 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
                             msgLoading && r == null -> Text("正在探测国内消息接口并拉取列表…", style = T.cap, color = D.ink3)
                             r == null -> Text("暂无数据", style = T.cap, color = D.ink3)
                             !r.ok -> Text(r.debug, style = T.micro.copy(fontSize = 11.sp, lineHeight = 17.sp), color = D.warn)
-                            r.messages.isEmpty() -> Text("云端返回成功，但当前账号没有官方消息。", style = T.cap, color = D.ink3)
+                            r.messages.isEmpty() -> EmptyState(
+                                text = "云端返回成功，但当前账号没有官方消息",
+                                sub = "新车发布、保养召回这类通知会汇总到这里",
+                                icon = R.drawable.ic_v_bell,
+                                compact = true
+                            )
                             else -> Column {
                                 r.messages.forEach { m ->
                                     Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {

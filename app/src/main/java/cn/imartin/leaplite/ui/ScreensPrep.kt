@@ -118,7 +118,12 @@ fun PreparePresetSection(s: CarState?, vm: MainViewModel) {
             }
         }
         if (presets.isEmpty()) {
-            Text("还没有方案，点下方新建。", style = T.cap, color = D.ink3)
+            EmptyState(
+                text = "还没有方案",
+                sub = "点下方「＋ 新建方案」，把温度、座椅和风向存成一套，出门前一键执行",
+                icon = R.drawable.ic_v_gear,
+                compact = true
+            )
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

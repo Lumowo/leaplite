@@ -1,5 +1,7 @@
 ﻿package cn.imartin.leaplite.ui
 
+import cn.imartin.leaplite.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,14 +109,12 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
         VCard(pad = 16) {
             CardHead("记录明细", if (onlyBad) "只看异常 · ${rows.size} 条" else "${rows.size} 条")
             if (rows.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (st.ops.isEmpty()) "还没有记录，回首页点一下刷新就会出现一条"
-                        else "没有失败或未确认的记录，最近这些都成了",
-                        style = T.cap.copy(fontSize = 12.sp),
-                        color = D.ink3
-                    )
-                }
+                EmptyState(
+                    text = if (st.ops.isEmpty()) "还没有记录" else "没有失败或未确认的记录",
+                    sub = if (st.ops.isEmpty()) "回首页点一下刷新，或者做一次车控，这里就会留一条" else "最近这些指令都成功了",
+                    icon = R.drawable.ic_v_msg,
+                    compact = true
+                )
             } else {
                 rows.forEachIndexed { i, o ->
                     if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 66.dp).height(1.dp).background(D.line))

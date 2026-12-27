@@ -76,7 +76,16 @@ fun CloudScheduleSection(st: Ui, vm: MainViewModel) {
 
         when {
             loading -> Text("正在读取车机现有定时计划…", style = T.cap, color = D.ink3)
-            list.isEmpty() -> Text(if (readAllOk) "暂无定时计划。" else if (readHint.isNotBlank()) "暂未完整读回现有计划，可在下方新建；写入前会请你确认覆盖。" else "暂未读回车端计划，保存时会尝试合并或请你确认覆盖。", style = T.cap, color = D.ink2)
+            list.isEmpty() -> EmptyState(
+                text = if (readAllOk) "暂无定时计划" else "暂未读回车端计划",
+                sub = when {
+                    readAllOk -> "在下方新建一条，存在车机里，手机不在也会按时执行"
+                    readHint.isNotBlank() -> "可在下方新建；写入前会先请你确认是否覆盖原有计划"
+                    else -> "保存时会尝试合并，合并不了会请你确认覆盖"
+                },
+                icon = R.drawable.ic_v_clock,
+                compact = true
+            )
             else -> list.forEach { item ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

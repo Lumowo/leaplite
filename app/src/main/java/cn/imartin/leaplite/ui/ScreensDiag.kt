@@ -1,5 +1,7 @@
 ﻿package cn.imartin.leaplite.ui
 
+import cn.imartin.leaplite.R
+
 import androidx.compose.ui.draw.shadow
 import android.content.ClipboardManager
 import android.content.ClipData
@@ -72,7 +74,12 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
         VCard(pad = 16) {
             CardHead("全部车况字段", "${raw.size} 项 · 点按标灰/恢复")
             val keys = raw.keys.sortedBy { it.toIntOrNull() ?: 999999 }
-            if (keys.isEmpty()) EmptyHint("还没有读到车况")
+            if (keys.isEmpty()) EmptyState(
+                text = "还没有读到车况",
+                sub = "下拉刷新一次，车端上报的全量字段会列在这里",
+                icon = R.drawable.ic_v_gauge,
+                compact = true
+            )
             keys.forEachIndexed { idx, k ->
                 val isHidden = hidden.contains(k)
                 if (idx > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))

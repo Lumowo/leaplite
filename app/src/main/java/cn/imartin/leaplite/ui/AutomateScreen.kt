@@ -1,5 +1,7 @@
 ﻿package cn.imartin.leaplite.ui
 
+import cn.imartin.leaplite.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +48,12 @@ fun AutomateScreen(st: Ui, vm: MainViewModel) {
 
         if (st.scenes.isEmpty()) {
             VCard {
-                Text("还没有场景。用车辆当前位置建一个「家」或「公司」。", style = T.cap, color = D.ink3)
+                EmptyState(
+                    text = "还没有场景",
+                    sub = "用车辆当前位置建一个「家」或「公司」，进圈自动执行你选的指令",
+                    icon = R.drawable.ic_v_pin,
+                    compact = true
+                )
             }
         } else {
             st.scenes.forEach { sc ->

@@ -475,8 +475,12 @@ private fun MonthDetailDialog(monthKey: String, vm: MainViewModel, onClose: () -
                 list == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
                     Text("正在读取…", style = T.cap, color = D.ink3)
                 }
-                list.isEmpty() -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
-                    Text("这个月还没有可还原的每日数据", style = T.cap, color = D.ink3)
+                list.isEmpty() -> Box(Modifier.fillMaxWidth().height(168.dp), contentAlignment = Alignment.Center) {
+                    EmptyState(
+                        text = "这个月还没有可还原的每日数据",
+                        sub = "每次刷新会存一份电量与里程快照，攒下就能按天还原",
+                        icon = R.drawable.ic_v_chart
+                    )
                 }
                 else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     list.forEachIndexed { idx, d ->

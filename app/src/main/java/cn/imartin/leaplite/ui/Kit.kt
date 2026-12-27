@@ -582,10 +582,63 @@ fun Chip(text: String, active: Boolean, modifier: Modifier = Modifier, onClick: 
     }
 }
 
+/** 一行居中灰字。只用于页脚署名这类附注，列表为空请用 EmptyState。 */
 @Composable
 fun EmptyHint(text: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center) {
         Text(text, style = T.cap, color = D.ink3)
+    }
+}
+
+/**
+ * 全站统一的空状态：一个线性小图 + 一句主文案 + 可选副文案 / 可选操作。
+ * 朴素做法：不套卡、不加底色、不加动效，图与字都用现成灰阶；卡内使用传 compact = true。
+ */
+@Composable
+fun EmptyState(
+    text: String,
+    sub: String? = null,
+    icon: Int? = null,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null,
+    compact: Boolean = false
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = if (compact) 14.dp else 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (icon != null) {
+            VIcon(icon, size = 24, tint = D.ink3.copy(alpha = 0.75f))
+            Spacer(Modifier.height(9.dp))
+        }
+        Text(
+            text,
+            style = T.cap.copy(fontSize = 13.sp),
+            color = D.ink2,
+            textAlign = TextAlign.Center
+        )
+        if (sub != null) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                sub,
+                style = T.micro.copy(fontSize = 11.sp, lineHeight = 16.sp),
+                color = D.ink3,
+                textAlign = TextAlign.Center
+            )
+        }
+        if (actionText != null && onAction != null) {
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .pressable(dim = false) { onAction() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text(actionText, style = T.capM.copy(fontSize = 12.5.sp), color = D.accent)
+            }
+        }
     }
 }
 
