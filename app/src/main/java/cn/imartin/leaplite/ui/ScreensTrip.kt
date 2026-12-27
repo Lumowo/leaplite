@@ -1,4 +1,4 @@
-﻿package cn.imartin.leaplite.ui
+package cn.imartin.leaplite.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -58,9 +58,9 @@ fun TripTrackDialog(trip: TripRecord, packKwh: Double, onClose: () -> Unit) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(D.rSheet))
                 .background(D.card)
-                .border(1.dp, D.line, RoundedCornerShape(24.dp))
+                .border(1.dp, D.line, RoundedCornerShape(D.rSheet))
                 .verticalScroll(rememberScrollState())
                 .padding(18.dp)
         ) {

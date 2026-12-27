@@ -1,4 +1,4 @@
-﻿package cn.imartin.leaplite.ui
+package cn.imartin.leaplite.ui
 
 import cn.imartin.leaplite.R
 
@@ -73,23 +73,27 @@ fun VIcon(res: Int, size: Int = 18, tint: Color = D.ink2, modifier: Modifier = M
 /**
  * 全站唯一的页标题区：18sp 半粗标题 + 10.5sp 灰副标，末尾自带 8dp 间距。
  * 标题页、Tab 页都用它，切页时文字基线才一致；右侧可挂一个小操作。
+ * icon 给带图标的页（空调页等）；note 放副标下面的第三条（如 StaleLine）。
+ * 字号统一取 T.pageTitle / T.pageSub，别处不要再手写 18sp 标题。
  */
 @Composable
 fun PageHead(
     title: String,
     sub: String? = null,
+    icon: Int? = null,
+    iconTint: Color? = null,
+    note: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        if (icon != null) {
+            VIcon(icon, 27, iconTint ?: D.ink3)
+            Spacer(Modifier.width(10.dp))
+        }
         Column(Modifier.weight(1f)) {
             FitText(
                 title,
-                style = T.h1.copy(
-                    fontSize = 18.sp,
-                    lineHeight = 23.sp,
-                    letterSpacing = (-0.2).sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
+                style = T.pageTitle,
                 color = D.ink,
                 modifier = Modifier.fillMaxWidth(),
                 minSize = 13f
@@ -98,12 +102,13 @@ fun PageHead(
                 Spacer(Modifier.height(3.dp))
                 FitText(
                     sub,
-                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                    style = T.pageSub,
                     color = D.ink3,
                     modifier = Modifier.fillMaxWidth(),
                     minSize = 8.5f
                 )
             }
+            if (note != null) note()
         }
         if (trailing != null) {
             Spacer(Modifier.width(8.dp))
@@ -185,7 +190,7 @@ fun CardHead(
                 Box(
                     Modifier
                         .size(22.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(if (accent) D.accentSoft else D.bg),
                     contentAlignment = Alignment.Center
                 ) { VIcon(icon, 13, if (accent) D.accent else D.ink2) }
@@ -521,7 +526,7 @@ fun MiniGrid(
                         Box(
                             Modifier
                                 .size(19.dp)
-                                .clip(RoundedCornerShape(7.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(if (onDark) D.onStage.copy(alpha = 0.10f) else D.accentSoft),
                             contentAlignment = Alignment.Center
                         ) { VIcon(m.icon, 13, if (onDark) D.accent else tint) }
@@ -566,7 +571,7 @@ data class StripSpec(val icon: Int, val text: String, val ok: Boolean)
 fun StatusStrip(items: List<StripSpec>, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items.forEach { item ->
-            val shape = RoundedCornerShape(50)
+            val shape = RoundedCornerShape(999.dp)
             Row(
                 Modifier
                     .weight(1f)
@@ -643,7 +648,7 @@ fun ActCard(
         Box(
             Modifier
                 .size(24.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(if (primary) D.onAccent.copy(alpha = 0.16f) else D.accentSoft),
             contentAlignment = Alignment.Center
         ) { VIcon(icon, 15, if (primary) D.onAccent else D.accent) }

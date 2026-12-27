@@ -1,4 +1,4 @@
-﻿package cn.imartin.leaplite.ui
+package cn.imartin.leaplite.ui
 
 import cn.imartin.leaplite.R
 
@@ -183,10 +183,10 @@ fun DiagReportSection(st: Ui, vm: MainViewModel) {
                 Modifier
                     .fillMaxWidth()
                     .heightIn(max = 650.dp)
-                    .shadow(24.dp, RoundedCornerShape(24.dp))
-                    .clip(RoundedCornerShape(24.dp))
+                    .shadow(24.dp, RoundedCornerShape(D.rSheet))
+                    .clip(RoundedCornerShape(D.rSheet))
                     .background(D.card)
-                    .border(1.dp, D.line, RoundedCornerShape(24.dp))
+                    .border(1.dp, D.line, RoundedCornerShape(D.rSheet))
                     .padding(18.dp)
             ) {
                 Text("脱敏诊断报告", style = T.h2, color = D.ink)

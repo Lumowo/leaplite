@@ -1,4 +1,4 @@
-﻿package cn.imartin.leaplite.ui
+package cn.imartin.leaplite.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,7 +73,7 @@ internal fun DayDetailDialog(
     var openTripForDay by remember { mutableStateOf<TripRecord?>(null) }
 
     Dialog(onDismissRequest = onClose) {
-        val shape = RoundedCornerShape(24.dp)
+        val shape = RoundedCornerShape(D.rSheet)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -325,7 +325,7 @@ internal fun ChargeDetailDialog(
     onCopy: () -> Unit
 ) {
     Dialog(onDismissRequest = onClose) {
-        val shape = RoundedCornerShape(24.dp)
+        val shape = RoundedCornerShape(D.rSheet)
         Column(
             Modifier
                 .fillMaxWidth()

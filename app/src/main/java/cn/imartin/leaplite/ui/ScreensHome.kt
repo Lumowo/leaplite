@@ -1,4 +1,4 @@
-﻿package cn.imartin.leaplite.ui
+package cn.imartin.leaplite.ui
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
@@ -133,12 +133,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(
                     model,
-                    style = T.h1.copy(
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        letterSpacing = (-0.3).sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
+                    style = T.pageTitle,
                     color = D.ink
                 )
                 Spacer(Modifier.height(4.dp))
@@ -187,15 +182,10 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 n0(s?.soc),
-                                style = T.display.copy(
-                                    fontSize = 27.sp,
-                                    lineHeight = 31.sp,
-                                    letterSpacing = (-1.4).sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
+                                style = T.ringNum,
                                 color = D.ink
                             )
-                            Text("%", style = T.capM.copy(fontSize = 10.sp), color = D.ink3, modifier = Modifier.padding(bottom = 5.dp))
+                            Text("%", style = T.capM.copy(fontSize = 11.sp), color = D.ink3, modifier = Modifier.padding(bottom = 5.dp))
                         }
                         Text("剩余电量", style = T.micro.copy(fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.2.sp), color = D.ink3)
                     }
@@ -540,7 +530,7 @@ private fun QuickLineItem(
         Box(
             Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(D.accentSoft),
             contentAlignment = Alignment.Center
         ) {
@@ -606,12 +596,7 @@ private fun HomeActionCard(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         shown,
-                        style = T.capM.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp,
-                            letterSpacing = 0.2.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
+                        style = T.btn,
                         color = D.accent,
                         maxLines = 1
                     )
@@ -784,7 +769,7 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
 private fun Badge(text: String, on: Boolean) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(if (on) D.accent.copy(alpha = 0.16f) else D.bg)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
@@ -810,9 +795,9 @@ private fun TileGrid(
                         Modifier
                             .weight(1f)
                             .height(104.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(D.r))
                             .background(D.card)
-                            .border(1.dp, D.line.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                            .border(1.dp, D.line.copy(alpha = 0.6f), RoundedCornerShape(D.r))
                             .pressable { onPick(route) }
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.SpaceBetween

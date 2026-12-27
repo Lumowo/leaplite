@@ -1,4 +1,4 @@
-﻿package cn.imartin.leaplite.ui
+package cn.imartin.leaplite.ui
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -89,36 +89,15 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
     }
 
     Screen(onRefresh = { vm.refresh(); vm.loadPlan() }, refreshing = st.loading || st.planBusy) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "能耗",
-                    style = T.h1.copy(
-                        fontSize = 18.sp,
-                        lineHeight = 23.sp,
-                        letterSpacing = (-0.2).sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = D.ink
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    buildString {
-                        append(
-                            when {
-                                s?.charging == true -> "充电中"
-                                (s?.chargeConn ?: 0) in 1..4 -> "已插枪 · 未充电"
-                                else -> "未插枪"
-                            }
-                        )
-                    },
-                    style = T.micro.copy(fontSize = 10.sp),
-                    color = D.ink3
-                )
-                StaleLine(st.updatedAt)
-            }
-        }
-        Gap(8)
+        PageHead(
+            "能耗",
+            sub = when {
+                s?.charging == true -> "充电中"
+                (s?.chargeConn ?: 0) in 1..4 -> "已插枪 · 未充电"
+                else -> "未插枪"
+            },
+            note = { StaleLine(st.updatedAt) }
+        )
 
         // 充电主卡：电量环 + 关键充电指标，开始/停止操作放在首屏
         val charging = s?.charging == true
@@ -140,11 +119,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             n0(s?.soc),
-                            style = T.display.copy(
-                                fontSize = 22.sp,
-                                lineHeight = 26.sp,
-                                letterSpacing = (-1.1).sp
-                            ),
+                            style = T.ringNum,
                             color = D.ink
                         )
                         Text(
@@ -441,7 +416,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(D.bg)
                         .padding(horizontal = 11.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically

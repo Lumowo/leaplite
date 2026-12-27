@@ -1,4 +1,4 @@
-﻿package cn.imartin.leaplite.ui
+package cn.imartin.leaplite.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -99,7 +99,7 @@ fun PreparePresetSection(s: CarState?, vm: MainViewModel) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(13.dp))
+                    .clip(RoundedCornerShape(D.rIn))
                     .background(D.bg)
                     .padding(start = 11.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -190,9 +190,9 @@ private fun PresetEditDialog(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = 640.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(D.rSheet))
                 .background(D.card)
-                .border(1.dp, D.line, RoundedCornerShape(24.dp))
+                .border(1.dp, D.line, RoundedCornerShape(D.rSheet))
                 .verticalScroll(rememberScrollState())
                 .padding(18.dp)
         ) {

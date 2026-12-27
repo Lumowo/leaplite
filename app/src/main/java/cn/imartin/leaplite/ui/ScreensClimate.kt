@@ -73,31 +73,14 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
     }
 
     Screen {
-        // 头部：图标 + 标题/车内温度，右侧除霜快捷开关
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            VIcon(R.drawable.ic_v_wind, 27, if (on) D.accent else D.ink3)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "空调",
-                    style = T.h1.copy(
-                        fontSize = 18.sp,
-                        lineHeight = 23.sp,
-                        letterSpacing = (-0.2).sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = D.ink
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    if (on) "运行中 · 车内 ${n1(s?.inTemp)}°" else "已关闭 · 车内 ${n1(s?.inTemp)}°",
-                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
-                    color = D.ink3
-                )
-                StaleLine(st.updatedAt)
-            }
-        }
-        Gap(8)
+        // 头部：图标 + 标题/车内温度（统一走 PageHead，自带 8dp 底距）
+        PageHead(
+            "空调",
+            sub = if (on) "运行中 · 车内 ${n1(s?.inTemp)}°" else "已关闭 · 车内 ${n1(s?.inTemp)}°",
+            icon = R.drawable.ic_v_wind,
+            iconTint = if (on) D.accent else D.ink3,
+            note = { StaleLine(st.updatedAt) }
+        )
 
         // 温度主卡：圆环负责开关，两侧步进负责调温；风量在下方专门控制，避免重复指标
         VCard(pad = 12) {

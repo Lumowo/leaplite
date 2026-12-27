@@ -1,4 +1,4 @@
-﻿package cn.imartin.leaplite.ui
+package cn.imartin.leaplite.ui
 
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -83,27 +83,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
     val gain = week.zipWithNext().sumOf { (a, b) -> (b.soc - a.soc).coerceAtLeast(0) }
 
     Screen(onRefresh = { vm.loadTrend() }, refreshing = st.trendBusy) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "统计",
-                    style = T.h1.copy(
-                        fontSize = 18.sp,
-                        lineHeight = 23.sp,
-                        letterSpacing = (-0.2).sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = D.ink
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    "近 7 天 · 本机与云端周报",
-                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
-                    color = D.ink3
-                )
-            }
-        }
-        Gap(8)
+        PageHead("统计", sub = "近 7 天 · 本机与云端周报")
 
         // 电量主图
         VCard(pad = 12) {
@@ -453,7 +433,7 @@ private fun MonthDetailDialog(monthKey: String, vm: MainViewModel, onClose: () -
     }
 
     Dialog(onDismissRequest = onClose) {
-        val shape = RoundedCornerShape(24.dp)
+        val shape = RoundedCornerShape(D.rSheet)
         Column(
             Modifier
                 .fillMaxWidth()

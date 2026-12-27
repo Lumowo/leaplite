@@ -158,7 +158,7 @@ fun LoginScreen(st: Ui, vm: MainViewModel) {
                 Modifier
                     .width(58.dp)
                     .height(58.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(D.rIn))
                     .background(D.accent),
                 contentAlignment = Alignment.Center
             ) {

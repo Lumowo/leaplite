@@ -1,4 +1,4 @@
-﻿package cn.imartin.leaplite.ui
+package cn.imartin.leaplite.ui
 
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +58,7 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
                 Box(
                     Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(D.accentSoft),
                     contentAlignment = Alignment.Center
                 ) { VIcon(R.drawable.ic_v_bell, 18, D.accent) }
@@ -228,9 +228,9 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = 640.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(D.rSheet))
                         .background(D.card)
-                        .border(1.dp, D.line, RoundedCornerShape(24.dp))
+                        .border(1.dp, D.line, RoundedCornerShape(D.rSheet))
                         .padding(18.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

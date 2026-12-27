@@ -158,8 +158,12 @@ object D {
     /** 分段控件、图标底块的浅槽色 */
     var trackBg by mutableStateOf(Color(0xFFEFF2F6)); private set
 
+    /** 卡片圆角 */
     val r = 20.dp
+    /** 卡内层块圆角（卡里的次级方块、输入框、快捷入口） */
     val rIn = 14.dp
+    /** 浮层圆角（确认弹窗、诊断浮层、方案编辑等 Dialog/Sheet，比卡片大一档） */
+    val rSheet = 24.dp
 
     /**
      * 应用「深浅 × 配色」。两个维度独立：换配色不动明暗，换明暗不动配色。
@@ -232,11 +236,23 @@ object T {
         fontFeatureSettings = "tnum"
     )
     val h1 = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.5).sp)
+
+    /** 页标题：PageHead 专用。全站所有页面标题只取这一个，不再各页手写 18sp。 */
+    val pageTitle = TextStyle(fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+
+    /** 页副标：页标题下面那行灰色小字。 */
+    val pageSub = TextStyle(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
     val h2 = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.2).sp)
     val body = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
     val bodyM = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
     val cap = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal)
     val capM = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+
+    /** 按钮文字：Btn 与各处自绘动作按钮共用，不要再手写 13sp。 */
+    val btn = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp)
+
+    /** 仪表环内的主数字（电量百分比等），首页与能耗页共用同一个值。 */
+    val ringNum = TextStyle(fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.Medium, letterSpacing = (-1.4).sp)
     val micro = TextStyle(fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
     val title = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.2).sp)
     val num = TextStyle(

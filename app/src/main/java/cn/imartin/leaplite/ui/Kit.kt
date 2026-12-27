@@ -1,4 +1,4 @@
-﻿package cn.imartin.leaplite.ui
+package cn.imartin.leaplite.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -272,7 +272,7 @@ private fun PullSpinner(progress: Float?) {
     Box(
         Modifier
             .size(34.dp)
-            .clip(RoundedCornerShape(17.dp))
+            .clip(CircleShape)
             .background(D.stage.copy(alpha = 0.92f)),
         contentAlignment = Alignment.Center
     ) {
@@ -536,7 +536,7 @@ fun Btn(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, fi
     ) {
         Text(
             text,
-            style = T.capM.copy(fontSize = 13.sp, lineHeight = 17.sp),
+            style = T.btn,
             color = if (enabled) D.accent else D.ink3,
             maxLines = 1
         )
@@ -652,7 +652,7 @@ fun ConfirmDialog(
     onOk: () -> Unit,
     onCancel: () -> Unit
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(D.rSheet)
     Dialog(onDismissRequest = onCancel) {
         Column(
             Modifier
