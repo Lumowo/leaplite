@@ -6,6 +6,18 @@ import java.util.UUID
 class Store(ctx: Context) {
     private val sp = ctx.applicationContext.getSharedPreferences("leaplite", Context.MODE_PRIVATE)
 
+    init {
+        // 防误触开关自本版起默认关闭。旧版已把 true 写进本地，一次性改为关，
+        // 之后用户手动开启的值不再被覆盖。全新安装时本就为 false，此步无副作用。
+        if (!sp.getBoolean("confirmDefaultOffApplied", false)) {
+            sp.edit()
+                .putBoolean("confirmRisky", false)
+                .putBoolean("widgetConfirm", false)
+                .putBoolean("confirmDefaultOffApplied", true)
+                .apply()
+        }
+    }
+
     fun load(s: Sess) {
         s.deviceId = sp.getString("deviceId", null) ?: UUID.randomUUID().toString().replace("-", "")
         s.phone = sp.getString("phone", null)
