@@ -308,7 +308,12 @@ private fun PullSpinner(progress: Float?) {
 
 @Composable
 fun Gap(h: Int = 12) {
-    Spacer(Modifier.height(h.dp))
+    val snapped = when {
+        h <= 4 -> 4
+        h <= 8 -> 8
+        else -> ((h + 3) / 4) * 4
+    }
+    Spacer(Modifier.height(snapped.dp))
 }
 
 /**
@@ -396,7 +401,7 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier {
 fun CardBox(
     modifier: Modifier = Modifier,
     dark: Boolean = false,
-    pad: Int = 14,
+    pad: Int = 16,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(D.r)
@@ -406,7 +411,7 @@ fun CardBox(
             .then(
                 if (dark) Modifier
                 else Modifier.shadow(
-                    elevation = 12.dp,
+                    elevation = 9.dp,
                     shape = shape,
                     clip = false,
                     ambientColor = D.shadowSoft,
@@ -414,8 +419,11 @@ fun CardBox(
                 )
             )
             .clip(shape)
-            .background(if (dark) D.stage else D.card)
-            .then(if (D.isDark) Modifier.border(1.dp, D.hairline, shape) else Modifier)
+            .then(
+                if (dark || D.isDark) Modifier.background(if (dark) D.stage else D.card)
+                else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(D.cardTop, D.cardBottom)))
+            )
+            .then(if (D.isDark) Modifier.border(1.dp, if (dark) D.hairline else D.line, shape) else Modifier.border(1.dp, Color(0x0A000000), shape))
             .padding(pad.dp)
     ) { content() }
 }
@@ -516,7 +524,7 @@ fun Seg(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(D.bg)
             .padding(4.dp)
     ) {
@@ -542,7 +550,7 @@ fun Seg(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (on) D.card else Color.Transparent)
                     .pressable { onSelect(i) }
-                    .padding(vertical = 7.dp),
+                    .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -558,41 +566,29 @@ fun Seg(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 
 @Composable
 fun Btn(text: String, primary: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(D.rIn)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         Modifier
             .fillMaxWidth()
-            .then(
-                if (primary && enabled) Modifier.shadow(
-                    10.dp,
-                    shape,
-                    clip = false,
-                    ambientColor = D.accent.copy(alpha = 0.14f),
-                    spotColor = D.accent.copy(alpha = 0.22f)
-                ) else Modifier
-            )
             .clip(shape)
             .background(
                 when {
                     !enabled -> D.bg
-                    primary -> D.accent
-                    else -> D.card
+                    primary -> D.accentSoft
+                    else -> D.bg
                 }
             )
-            .then(
-                if (!primary && enabled) Modifier.border(1.dp, D.line, shape) else Modifier
-            )
             .pressable(enabled) { onClick() }
-            .padding(vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text,
-            style = T.bodyM,
+            style = T.capM.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
             color = when {
                 !enabled -> D.ink3
-                primary -> D.onAccent
-                else -> D.ink
+                primary -> D.accent
+                else -> D.ink2
             }
         )
     }
@@ -619,16 +615,18 @@ fun Bar(ratio: Float, tint: Color = D.accent, track: Color = D.line, height: Int
 }
 
 @Composable
-fun Chip(text: String, active: Boolean, onClick: () -> Unit) {
+fun Chip(text: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
     Box(
-        Modifier
-            .clip(CircleShape)
-            .background(if (active) D.accent else D.card)
-            .then(if (active) Modifier else Modifier.border(1.dp, D.line, CircleShape))
+        modifier
+            .clip(shape)
+            .background(if (active) D.accentSoft else D.bg)
+            .then(if (active) Modifier.border(1.dp, D.accent.copy(alpha = 0.28f), shape) else Modifier)
             .pressable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Text(text, style = T.capM, color = if (active) D.onAccent else D.ink2)
+        Text(text, style = T.capM.copy(fontSize = 12.sp, letterSpacing = 0.sp), color = if (active) D.accent else D.ink2, maxLines = 1)
     }
 }
 
@@ -661,12 +659,12 @@ fun ConfirmDialog(
                 .clip(shape)
                 .background(D.card)
                 .border(1.dp, D.line, shape)
-                .padding(16.dp)
+                .padding(20.dp)
         ) {
             Text(title, style = T.h2, color = D.ink)
             Spacer(Modifier.height(8.dp))
             Text(body, style = T.body, color = D.ink2)
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.weight(1f)) { Btn(cancelText, primary = false) { onCancel() } }
                 Box(Modifier.weight(1f)) { Btn(okText, primary = true) { onOk() } }

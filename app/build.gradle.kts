@@ -1,3 +1,5 @@
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Properties
 
 plugins {
@@ -25,6 +27,8 @@ android {
     namespace = "cn.imartin.leaplite"
     compileSdk = 35
 
+    val buildStamp: String = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+
     defaultConfig {
         applicationId = "cn.imartin.leaplite"
         minSdk = 26
@@ -32,6 +36,7 @@ android {
         versionCode = 70
         versionName = "1.66"
         resourceConfigurations += setOf("zh", "en")
+        buildConfigField("String", "BUILD_TIME", "\"$buildStamp\"")
     }
 
     signingConfigs {
@@ -66,6 +71,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"

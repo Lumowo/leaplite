@@ -32,6 +32,7 @@ class WidgetRunActivity : Activity() {
     }
 
     private val main = Handler(Looper.getMainLooper())
+    private var confirmShowing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +58,21 @@ class WidgetRunActivity : Activity() {
             finishQuietly()
             return
         }
+        if (confirmShowing) return
+        val store = cn.imartin.leaplite.data.Repo.get(applicationContext).store
+        // 小组件防误触：解锁车门、从关闭状态打开后备箱前先在桌面弹确认卡
+        val needConfirm = store.widgetConfirm && (
+            action == WidgetProvider.A_UNLOCK ||
+                (action == WidgetProvider.A_TRUNK && !store.wTrunk)
+            )
+        if (needConfirm) {
+            showConfirm(action)
+            return
+        }
+        execute(action)
+    }
+
+    private fun execute(action: String) {
         running++
         val app = applicationContext
         // 用进程级作用域跑：页面被系统收掉也不打断正在下发的指令
@@ -65,6 +81,109 @@ class WidgetRunActivity : Activity() {
             text?.let { showResult(it) }
             if (running <= 0) main.postDelayed({ finishQuietly() }, SHOW_MS)
         }
+    }
+
+    private fun showConfirm(action: String) {
+        confirmShowing = true
+        val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
+        val title = if (action == WidgetProvider.A_UNLOCK) "解锁车门？" else "打开后备箱？"
+        val body = if (action == WidgetProvider.A_UNLOCK) {
+            "车辆解锁后可直接拉门进入，请确认车辆在你的视线或可控范围内。"
+        } else {
+            "后备箱即将开启，请确认车尾附近没有人和障碍物。"
+        }
+        val okLabel = if (action == WidgetProvider.A_UNLOCK) "确认解锁" else "确认打开"
+
+        fun roundBg(color: Int, radius: Int) = GradientDrawable().apply {
+            cornerRadius = dp(radius).toFloat()
+            setColor(color)
+        }
+
+        val card = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            background = roundBg(0xFFFFFFFF.toInt(), 22)
+            setPadding(dp(20), dp(20), dp(20), dp(18))
+            addView(
+                TextView(this@WidgetRunActivity).apply {
+                    text = title
+                    setTextColor(0xFF151518.toInt())
+                    textSize = 17f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                }
+            )
+            addView(
+                TextView(this@WidgetRunActivity).apply {
+                    text = body
+                    setTextColor(0xFF66666D.toInt())
+                    textSize = 13f
+                    setLineSpacing(dp(3).toFloat(), 1.0f)
+                },
+                android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            )
+            val row = android.widget.LinearLayout(this@WidgetRunActivity).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+            }
+            val cancel = TextView(this@WidgetRunActivity).apply {
+                text = "取消"
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(0xFF44444A.toInt())
+                background = roundBg(0xFFF2F2F4.toInt(), 12)
+                setOnClickListener { dismissConfirm() }
+            }
+            val ok = TextView(this@WidgetRunActivity).apply {
+                text = okLabel
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = roundBg(0xFF0F766E.toInt(), 12)
+                setOnClickListener {
+                    confirmShowing = false
+                    shrink()
+                    execute(action)
+                }
+            }
+            val lp = android.widget.LinearLayout.LayoutParams(
+                0,
+                dp(44),
+                1f
+            )
+            row.addView(cancel, lp)
+            row.addView(
+                ok,
+                android.widget.LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(10) }
+            )
+            addView(row, android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(0x66000000.toInt())
+            addView(
+                card,
+                FrameLayout.LayoutParams(
+                    minOf((resources.displayMetrics.widthPixels - dp(48)), dp(320)),
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            )
+        }
+        setContentView(root)
+        window.attributes = window.attributes.apply {
+            gravity = Gravity.CENTER
+            width = WindowManager.LayoutParams.MATCH_PARENT
+            height = WindowManager.LayoutParams.MATCH_PARENT
+            alpha = 1f
+            dimAmount = 0f
+        }
+    }
+
+    private fun dismissConfirm() {
+        confirmShowing = false
+        finishQuietly()
     }
 
     /** 在屏幕顶部正中显示一个小黑条 */
@@ -115,6 +234,10 @@ class WidgetRunActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (confirmShowing) {
+            dismissConfirm()
+            return
+        }
         // 正在发送时按返回键：不关门也不打断，发完自动关；否则指令会被拦腰截断
     }
 }

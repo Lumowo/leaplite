@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
@@ -44,28 +45,30 @@ fun InputField(
     placeholder: String = "",
     onValue: (String) -> Unit
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Column(Modifier.fillMaxWidth()) {
-        Text(label, style = T.cap, color = D.ink3)
+        Text(label, style = T.capM.copy(fontSize = 12.sp), color = D.ink2)
         Spacer(Modifier.height(6.dp))
         Box(
             Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(D.card)
-                .padding(horizontal = 16.dp, vertical = 15.dp)
+                .background(D.bg)
+                .padding(horizontal = 14.dp, vertical = 13.dp)
         ) {
+            var focused by remember { mutableStateOf(false) }
             BasicTextField(
                 value = value,
                 onValueChange = onValue,
                 singleLine = true,
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
                 textStyle = T.bodyM.copy(color = D.ink),
                 cursorBrush = SolidColor(D.accent),
                 keyboardOptions = KeyboardOptions(keyboardType = keyboard),
                 decorationBox = { inner ->
-                    Row {
-                        if (value.isEmpty() && placeholder.isNotEmpty()) {
-                            Text(placeholder, style = T.body, color = D.ink3)
+                    Box {
+                        if (value.isEmpty() && !focused && placeholder.isNotEmpty()) {
+                            Text(placeholder, style = T.body, color = D.ink3, maxLines = 1)
                         }
                         inner()
                     }
@@ -103,18 +106,19 @@ private fun AuthRow(
             Box(Modifier.width(1.dp).height(16.dp).background(D.line))
             Spacer(Modifier.width(10.dp))
         }
+        var focused by remember { mutableStateOf(false) }
         BasicTextField(
             value = value,
             onValueChange = onValue,
             singleLine = true,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
             textStyle = T.bodyM.copy(color = D.ink),
             cursorBrush = SolidColor(D.accent),
             keyboardOptions = KeyboardOptions(keyboardType = keyboard),
             decorationBox = { inner ->
-                Row {
-                    if (value.isEmpty()) {
-                        Text(placeholder, style = T.body, color = D.ink3)
+                Box {
+                    if (value.isEmpty() && !focused && placeholder.isNotEmpty()) {
+                        Text(placeholder, style = T.body, color = D.ink3, maxLines = 1)
                     }
                     inner()
                 }
@@ -275,8 +279,7 @@ fun LoginScreen(st: Ui, vm: MainViewModel) {
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                "1. 国内云是单账号单会话，在这里登录会把官方 App 顶下线，蓝牙钥匙也会一起失效。" +
-                    "建议先在官方 App 把车共享给一个副账号，这里登副账号。",
+                "1. 国内云为单会话：在此登录会顶掉官方 App 并使蓝牙钥匙失效，建议在官方 App 共享副账号给轻驭登录。",
                 style = T.cap,
                 color = D.ink2
             )

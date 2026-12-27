@@ -15,7 +15,12 @@
     <string name="w_lb_find">鸣笛</string>
     <string name="w_lb_win">关窗</string>
     <string name="w_lb_trunk">尾门</string>
-    <string name="w_lb_refresh">刷新</string></resources>
+    <string name="w_lb_refresh">刷新</string>
+    <string name="tile_lock">轻驭锁车</string>
+    <string name="shortcut_climate">空调</string>
+    <string name="shortcut_energy">充电与能耗</string>
+    <string name="shortcut_location">车辆位置</string>
+</resources>
 
 
 

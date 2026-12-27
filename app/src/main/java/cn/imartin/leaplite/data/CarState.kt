@@ -73,7 +73,7 @@ data class CarState(
         }
 
     companion object {
-        fun parse(o: JSONObject): CarState {
+        fun parse(o: JSONObject, preferDynamic: Boolean = false): CarState {
             val data = o.optJSONObject("data") ?: return CarState()
             val sm = data.optJSONObject("signalMap") ?: JSONObject()
             val raw = LinkedHashMap<String, Double>()
@@ -105,7 +105,7 @@ data class CarState(
                 collectTime = data.optLong("collectTime"),
                 sts = v("sts"),
                 soc = v("100003") ?: v("1204"),
-                range = v("2188") ?: v("3260"),
+                range = if (preferDynamic) v("3260") ?: v("2188") else v("2188") ?: v("3260"),
                 odometer = v("1318"),
                 speed = v("1319"),
                 gear = i("1010"),

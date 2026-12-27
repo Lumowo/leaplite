@@ -2,4 +2,6 @@
 <paths>
     <!-- 账本导出临时文件：cache/export/ -->
     <cache-path name="export" path="export/" />
+    <!-- 在线更新下载的 APK：cache/update/ -->
+    <cache-path name="update" path="update/" />
 </paths>

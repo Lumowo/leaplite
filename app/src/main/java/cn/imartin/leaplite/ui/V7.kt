@@ -74,7 +74,7 @@ fun VIcon(res: Int, size: Int = 18, tint: Color = D.ink2, modifier: Modifier = M
 @Composable
 fun VCard(
     modifier: Modifier = Modifier,
-    pad: Int = 14,
+    pad: Int = 16,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(D.r)
@@ -101,74 +101,85 @@ fun VCard(
     ) { content() }
 }
 
+/**
+ * 首页柔光卡：24dp 圆角、双层柔和投影、卡内极淡渐变，白天不描边。
+ * 只在首页使用；其他页面继续用 [VCard]，避免一次改动波及全部界面。
+ */
 @Composable
+fun SoftCard(
+    modifier: Modifier = Modifier,
+    pad: Int = 18,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(D.rHome)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .then(
+                if (D.isDark) Modifier
+                else Modifier
+                    .shadow(18.dp, shape, clip = false, ambientColor = D.softShade, spotColor = D.softShade)
+                    .shadow(2.dp, shape, clip = false, ambientColor = D.softShade2, spotColor = D.softShade2)
+            )
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(D.cardHi, D.cardLo)))
+            .then(if (D.isDark) Modifier.border(1.dp, D.line, shape) else Modifier)
+            .padding(pad.dp)
+    ) { content() }
+}
+
+@Composable
+@Suppress("UNUSED_PARAMETER")
 fun CardHead(
     title: String,
     trailing: String? = null,
     accent: Boolean = false,
     onClick: (() -> Unit)? = null,
     icon: Int? = null,
-    /** 标题下那行小字：标题要短，说不清的补充放这儿，别塞进 trailing */
     note: String? = null,
-    /** 卡片标题统一使用 16sp SemiBold；极个别紧凑场景可显式关闭 */
-    big: Boolean = true
+    big: Boolean = true,
+    trailingColor: Color? = null
 ) {
-    Column(Modifier.fillMaxWidth().padding(bottom = if (note == null) 6.dp else 5.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = if (note == null) 10.dp else 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
                 Box(
                     Modifier
-                        .size(21.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    if (D.isDark) Color(0x332BD4B7) else Color(0xFFDCEEEA),
-                                    if (D.isDark) Color(0x1A2BD4B7) else Color(0xFFEAF5F2)
-                                )
-                            )
-                        ),
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(if (accent) D.accentSoft else D.bg),
                     contentAlignment = Alignment.Center
-                ) { VIcon(icon, 13, D.accent) }
-                Spacer(Modifier.width(7.dp))
+                ) { VIcon(icon, 13, if (accent) D.accent else D.ink2) }
+                Spacer(Modifier.width(8.dp))
             }
             FitText(
                 title,
-                style = if (big)
-                    T.h2.copy(
-                        fontSize = 16.sp,
-                        lineHeight = 21.sp,
-                        letterSpacing = (-0.2).sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                else
-                    T.capM.copy(letterSpacing = 0.2.sp),
+                style = T.h2.copy(fontSize = 16.sp, lineHeight = 22.sp),
                 color = D.ink,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                minSize = 14f
             )
             if (trailing != null) {
-                Spacer(Modifier.width(6.dp))
-                // 这里不能用 FitText：它内部 Text 会 fillMaxWidth，在 Row 里会把标题的 weight 空间吃光，
-                // 表现为标题被压成 0 宽甚至竖排。尾部短文本用普通 Text 按内容宽度测量即可。
                 Text(
                     trailing,
-                    style = T.cap.copy(fontSize = if (big) 12.5.sp else 12.sp),
-                    color = if (accent) D.accent else D.ink3,
-                    maxLines = 1,
-                    modifier = if (onClick != null) Modifier.pressable { onClick() } else Modifier
+                    style = T.capM.copy(fontSize = 11.5.sp, lineHeight = 17.sp),
+                    color = trailingColor ?: (if (accent) D.accent else D.ink3),
+                    modifier = Modifier.then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).padding(start = 8.dp),
+                    maxLines = 1
                 )
             }
         }
         if (note != null) {
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 note,
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp, lineHeight = 13.sp),
+                style = T.cap.copy(fontSize = 11.sp, letterSpacing = 0.sp, lineHeight = 16.sp),
                 color = D.ink3,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().then(if (icon != null) Modifier.padding(start = 30.dp) else Modifier)
             )
         }
     }
@@ -409,62 +420,39 @@ data class MiniSpec(val icon: Int, val value: String, val unit: String, val labe
 
 /** 一排四格迷你指标，中间用发丝线分隔。onDark 用于放在深色大卡里的情况。 */
 @Composable
-fun MiniStats(
-    items: List<MiniSpec>,
-    modifier: Modifier = Modifier,
-    tint: Color = D.accent,
-    onDark: Boolean = false
-) {
-    val valueColor = if (onDark) D.onStage else D.ink
-    val subColor = if (onDark) D.onStage2 else D.ink3
-    Row(modifier.fillMaxWidth()) {
-        items.forEachIndexed { i, m ->
-            if (i > 0) {
-                Box(
-                    Modifier
-                        .width(1.dp)
-                        .height(32.dp)
-                        .background(if (onDark) D.hairline else D.line)
-                        .align(Alignment.CenterVertically)
-                )
-            }
+fun MiniStats(items: List<MiniSpec>, tint: Color = D.accent) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { spec ->
             Column(
-                Modifier.weight(1f).padding(horizontal = 3.dp),
+                Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
                     Modifier
-                        .size(21.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (onDark) D.onStage.copy(alpha = 0.10f) else D.accentSoft),
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(D.bg),
                     contentAlignment = Alignment.Center
-                // tint 以前传进来却没用，两边的颜色还是同一个值；现在真正生效：浅底按 tint，深底固定强调色
-                ) { VIcon(m.icon, 13, if (onDark) D.accent else tint) }
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        m.value,
-                        style = T.capM.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                        color = valueColor,
-                        maxLines = 1
-                    )
-                    if (m.unit.isNotEmpty()) {
-                        Text(
-                            m.unit,
-                            style = T.micro.copy(fontSize = 9.sp, lineHeight = 12.sp),
-                            color = subColor,
-                            modifier = Modifier.padding(bottom = 2.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(2.dp))
+                ) { VIcon(spec.icon, 13, tint) }
+                Spacer(Modifier.height(6.dp))
                 FitText(
-                    m.label,
-                    style = T.micro.copy(fontSize = 8.sp, letterSpacing = 0.sp, lineHeight = 12.sp),
-                    color = subColor,
+                    if (spec.unit.isEmpty()) spec.value else "${spec.value}${spec.unit}",
+                    style = T.bodyM.copy(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum"),
+                    color = D.ink,
                     modifier = Modifier.fillMaxWidth(),
-                    minSize = 7f,
-                    align = TextAlign.Center
+                    minSize = 10f,
+                    align = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    spec.label,
+                    style = T.cap.copy(fontSize = 10.sp, lineHeight = 14.sp),
+                    color = D.ink3,
+                    maxLines = 1
                 )
             }
         }
@@ -513,7 +501,7 @@ fun MiniGrid(
                             if (m.unit.isNotEmpty()) {
                                 Text(
                                     m.unit,
-                                    style = T.micro.copy(fontSize = 9.sp, lineHeight = 12.sp),
+                                    style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp),
                                     color = subColor,
                                     modifier = Modifier.padding(bottom = 1.dp)
                                 )
@@ -522,7 +510,7 @@ fun MiniGrid(
                         Spacer(Modifier.height(1.dp))
                         FitText(
                             m.label,
-                            style = T.micro.copy(fontSize = 9.sp, lineHeight = 12.sp, letterSpacing = 0.1.sp),
+                            style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.1.sp),
                             color = subColor,
                             modifier = Modifier.fillMaxWidth(),
                             minSize = 7.5f,
@@ -538,44 +526,43 @@ fun MiniGrid(
 
 data class StripSpec(val icon: Int, val text: String, val ok: Boolean)
 
-/** 三格状态条：锁 / 窗 / 枪。 */
+/** 状态条：四个药丸胶囊横排，正常态为浮起的白胶囊，异常态退到浅槽里。 */
 @Composable
 fun StatusStrip(items: List<StripSpec>, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .then(
-                if (D.isDark) Modifier
-                else Modifier.shadow(
-                    8.dp,
-                    shape,
-                    clip = false,
-                    ambientColor = D.shadowSoft,
-                    spotColor = D.shadowSpot
-                )
-            )
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(D.cardTop, D.cardBottom)))
-            .border(1.dp, if (D.isDark) D.line else Color(0x0A000000), shape)
-            .padding(vertical = 9.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        items.forEachIndexed { i, it ->
-            if (i > 0) Box(Modifier.width(1.dp).height(14.dp).background(D.line))
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.forEach { item ->
+            val shape = RoundedCornerShape(50)
             Row(
-                Modifier.weight(1f).padding(horizontal = 3.dp),
+                Modifier
+                    .weight(1f)
+                    .then(
+                        if (D.isDark) Modifier
+                        else Modifier.shadow(
+                            7.dp,
+                            shape,
+                            clip = false,
+                            ambientColor = D.softShade,
+                            spotColor = D.softShade
+                        )
+                    )
+                    .clip(shape)
+                    .then(
+                        if (item.ok) Modifier.background(Brush.verticalGradient(listOf(D.cardHi, D.cardLo)))
+                        else Modifier.background(D.trackBg)
+                    )
+                    .then(if (D.isDark) Modifier.border(1.dp, D.line, shape) else Modifier)
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                VIcon(it.icon, 15, if (it.ok) D.accent else D.ink3)
-                Spacer(Modifier.width(5.dp))
+                VIcon(item.icon, 13, if (item.ok) D.accent else D.ink3)
+                Spacer(Modifier.width(4.dp))
                 FitText(
-                    it.text,
-                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp, letterSpacing = 0.sp),
-                    color = if (it.ok) D.ink2 else D.ink3,
+                    item.text,
+                    style = T.micro.copy(fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.sp),
+                    color = if (item.ok) D.ink2 else D.ink3,
                     modifier = Modifier.weight(1f),
-                    minSize = 8.5f
+                    minSize = 8f
                 )
             }
         }
@@ -643,21 +630,35 @@ fun VRow(
     title: String,
     icon: Int? = null,
     first: Boolean = false,
+    sub: String? = null,
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit
 ) {
     Column(modifier.fillMaxWidth()) {
-        if (!first) Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+        if (!first) {
+            Box(
+                Modifier.fillMaxWidth()
+                    .padding(start = if (icon != null) 24.dp else 0.dp)
+                    .height(1.dp)
+                    .background(D.line)
+            )
+        }
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 7.dp),
+            Modifier.fillMaxWidth().padding(vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
                 VIcon(icon, 15, D.ink2)
                 Spacer(Modifier.width(9.dp))
             }
-            FitText(title, style = T.cap, color = D.ink, modifier = Modifier.weight(1f), minSize = 11f)
-            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = T.capM.copy(fontSize = 13.sp, lineHeight = 18.sp), color = D.ink)
+                if (sub != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(sub, style = T.cap.copy(fontSize = 11.sp, lineHeight = 15.sp), color = D.ink3)
+                }
+            }
+            Spacer(Modifier.width(10.dp))
             trailing()
         }
     }
@@ -684,18 +685,25 @@ val dimTrack: Color get() = if (D.isDark) Color(0x14FFFFFF) else Color(0x0F00000
 
 /** 四轮胎压：左右两列数值 + 中间俯视车身图，轮子颜色跟着压力走。 */
 @Composable
-fun TireCard(tires: List<Double>, modifier: Modifier = Modifier, title: String = "胎压") {
+fun TireCard(
+    tires: List<Double>,
+    modifier: Modifier = Modifier,
+    title: String = "胎压",
+    unitKpa: Boolean = false,
+    alarm: Boolean = false
+) {
     val vals = (0..3).map { i -> tires.getOrNull(i)?.takeIf { it > 0.0 } }
-    val bad = vals.any { it != null && (it < 2.2 || it > 3.0) }
-    VCard(pad = 12, modifier = modifier) {
+    val bad = alarm || vals.any { it != null && (it < 2.2 || it > 3.0) }
+    SoftCard(pad = 14, modifier = modifier) {
         CardHead(
             title = title,
             trailing = when {
+                alarm -> "胎压报警"
                 vals.all { it == null } -> "读取中"
                 bad -> "需注意"
-                else -> "正常"
-            },
-            accent = !bad,
+                else -> if (unitKpa) "kPa · 正常" else "正常"
+            },            accent = !bad,
+            trailingColor = if (bad) D.warn else null,
             big = true
         )
         Row(
@@ -703,35 +711,35 @@ fun TireCard(tires: List<Double>, modifier: Modifier = Modifier, title: String =
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                TireCell("左前", vals[0])
+                TireCell("左前", vals[0], unitKpa = unitKpa)
                 Spacer(Modifier.height(9.dp))
-                TireCell("左后", vals[2])
+                TireCell("左后", vals[2], unitKpa = unitKpa)
             }
             CarTop(vals)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                TireCell("右前", vals[1], end = true)
+                TireCell("右前", vals[1], end = true, unitKpa = unitKpa)
                 Spacer(Modifier.height(9.dp))
-                TireCell("右后", vals[3], end = true)
+                TireCell("右后", vals[3], end = true, unitKpa = unitKpa)
             }
         }
     }
 }
 
 @Composable
-private fun TireCell(label: String, v: Double?, end: Boolean = false) {
+private fun TireCell(label: String, v: Double?, end: Boolean = false, unitKpa: Boolean = false) {
     val ok = v == null || (v >= 2.2 && v <= 3.0)
     Column(horizontalAlignment = if (end) Alignment.End else Alignment.Start) {
         Text(label, style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.4.sp), color = D.ink3)
         Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                if (v == null) "—" else String.format(Locale.CHINA, "%.1f", v),
-                style = T.display.copy(fontSize = 18.sp, lineHeight = 22.sp, letterSpacing = (-0.8).sp),
+                if (v == null) "—" else if (unitKpa) "${(v * 100.0).toInt()}" else String.format(Locale.CHINA, "%.1f", v),
+                style = T.display.copy(fontSize = if (unitKpa) 16.sp else 18.sp, lineHeight = 22.sp, letterSpacing = (-0.8).sp),
                 color = if (ok) D.ink else D.warn,
                 maxLines = 1
             )
             Text(
-                "bar",
+                if (unitKpa) "kPa" else "bar",
                 style = T.micro.copy(fontSize = 9.sp, lineHeight = 12.sp),
                 color = D.ink3,
                 modifier = Modifier.padding(start = 3.dp, bottom = 3.dp)

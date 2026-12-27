@@ -99,7 +99,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(9)
 
         // 温度主卡：圆环负责开关，两侧步进负责调温；风量在下方专门控制，避免重复指标
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -135,7 +135,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                         }
                         Text(
                             if (on) "运行中" else "已关闭",
-                            style = T.micro.copy(fontSize = 9.5.sp, letterSpacing = 0.3.sp),
+                            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                             color = if (on) D.accent else D.ink3
                         )
                     }
@@ -152,7 +152,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 listOf(
                     MiniSpec(R.drawable.ic_v_temp, n1(s?.inTemp), "°", "车内温度"),
                     MiniSpec(R.drawable.ic_v_temp, if (on) n0(s?.acTemp) else "$startTemp", "°", "主驾设定"),
-                    MiniSpec(R.drawable.ic_v_temp, if (on) n1(s?.acTempPass) else "—", "°", "副驾设定")
+                    MiniSpec(R.drawable.ic_v_temp, n0(s?.acTempPass?.takeIf { it in 16.0..32.0 } ?: (s?.acTemp ?: startTemp.toDouble())), "°", "副驾设定")
                 ),
                 tint = D.accent
             )
@@ -160,7 +160,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(9)
 
         // 模式 + 风量
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             CardHead("出风与风量", if (on) modeName(mode) else "空调关闭", big = true)
             Seg(listOf("制冷", "制热", "换气", "自动"), mode) { mode = it; live() }
             Spacer(Modifier.height(14.dp))
@@ -189,7 +189,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(9)
 
         // 高频场景：四列等宽入口，避免 2×2 按钮把卡片撑得过高
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             CardHead("快捷场景", big = true)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SceneGridButton(
@@ -218,16 +218,19 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             }
             Spacer(Modifier.height(9.dp))
             Text(
-                "极速降温 / 升温由车端执行，部分状态不会回读。",
+                "极速降温/升温由车端执行，部分状态不回读。",
                 style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp),
                 color = D.ink3
             )
         }
         Gap(9)
 
+        PreparePresetSection(s, vm)
+        Gap(9)
+
         // 座舱舒适：主/副驾档位并排，加热类开关用两列网格，减少长列表的零碎感
-        VCard(pad = 14) {
-            CardHead("座舱舒适", "点档位直接下发", big = true)
+        VCard(pad = 16) {
+            CardHead("座舱舒适", big = true)
             SeatClimateCard(
                 title = "主驾",
                 heat = s?.seatHeatDriver ?: 0,
@@ -235,7 +238,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 onHeat = { vm.seat("driver", it, true) },
                 onVent = { vm.seat("driver", it, false) }
             )
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(10.dp))
             SeatClimateCard(
                 title = "副驾",
                 heat = s?.seatHeatPass ?: 0,
@@ -243,51 +246,21 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 onHeat = { vm.seat("copilot", it, true) },
                 onVent = { vm.seat("copilot", it, false) }
             )
-            Spacer(Modifier.height(9.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ClimateToggleCell("方向盘加热", s?.steeringHeat == true, Modifier.weight(1f)) {
                     vm.steeringHeat(it)
                 }
-                ClimateToggleCell("后视镜加热", s?.mirrorHeat == true, Modifier.weight(1f)) {
-                    vm.mirrorHeat(it)
-                }
-            }
-            Spacer(Modifier.height(9.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                ClimateToggleCell(
-                    "后风挡加热",
-                    s?.rearHeat == true || s?.mirrorHeat == true,
-                    Modifier.weight(1f)
-                ) { vm.mirrorHeat(it) }
                 ClimateToggleCell("前挡除霜", s?.defrost == true, Modifier.weight(1f)) {
                     vm.defrost(it)
                 }
             }
-            Spacer(Modifier.height(9.dp))
-            Text(
-                "后风挡和后视镜是同一路加热，开哪个都会一起热。",
-                style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp),
-                color = D.ink3
-            )
-        }
-
-        // 出发前备车
-        if (st.prep.isNotEmpty()) {
-            Gap(9)
-            VCard(pad = 14) {
-                CardHead("出发前备车", "定时开空调", big = true)
-                st.prep.take(1).forEach { p ->
-                    VRow("${two(p.hh)}:${two(p.mm)} · ${p.temp}°", R.drawable.ic_v_clock, first = true) {
-                        Text(
-                            if (p.enabled) "已开启" else "已暂停",
-                            style = T.cap,
-                            color = if (p.enabled) D.accent else D.ink3,
-                            modifier = Modifier.pressable { vm.runPrepNow(p.id) }
-                        )
-                    }
-                }
+            Spacer(Modifier.height(8.dp))
+            ClimateToggleCell("后风挡 / 后视镜加热", s?.rearHeat == true || s?.mirrorHeat == true, Modifier.fillMaxWidth()) {
+                vm.mirrorHeat(it)
             }
         }
+
         Gap(6)
     }
 }
@@ -420,8 +393,6 @@ private fun FanBars(level: Int, total: Int, modifier: Modifier = Modifier) {
     }
 }
 
-private fun two(v: Int) = if (v < 10) "0$v" else "$v"
-
 private fun levelText(l: Int) = if (l <= 0) "关" else "$l 档"
 
 /** 0 至 3 档的等宽点选条：点下去先本地置位，云端档位追上再交还，9 秒没追上就回落。 */
@@ -494,7 +465,7 @@ private fun RoundStep(text: String, enabled: Boolean = true, size: Int = 40, onC
         Modifier
             .size(size.dp)
             .clip(CircleShape)
-            .background(if (enabled) D.card else D.card.copy(alpha = 0.5f))
+            .background(if (enabled) D.bg else D.bg.copy(alpha = 0.5f))
             .pressable(enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -503,75 +474,5 @@ private fun RoundStep(text: String, enabled: Boolean = true, size: Int = 40, onC
             style = T.h2.copy(fontSize = if (size >= 44) 18.sp else 16.sp),
             color = if (enabled) D.ink else D.ink3.copy(alpha = 0.5f)
         )
-    }
-}
-
-@Composable
-fun ComfortScreen(s: CarState?, vm: MainViewModel) {
-    val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(
-        vm.repo.s.carType,
-        vm.repo.s.carName,
-        s
-    )
-    val spec = capabilities.model
-    val showRearClimate = capabilities.showRearClimate
-
-    Screen {
-        VCard(pad = 14) {
-            Text(
-                if (showRearClimate || spec.thirdRow) {
-                    "主/副驾座椅、方向盘、后视镜和除霜控制已统一放在「空调」页；这里只保留后排座椅状态。"
-                } else {
-                    "这台 ${spec.code} 的主/副驾座椅加热通风，以及方向盘、后视镜和除霜控制，已统一放在「空调」页。"
-                },
-                style = T.cap.copy(fontSize = 12.sp, lineHeight = 18.sp),
-                color = D.ink2
-            )
-        }
-
-        if (showRearClimate) {
-            Gap(9)
-            VCard(pad = 14) {
-                CardHead("二排加热 / 通风", "${spec.seatText} · 按配置显示", big = true)
-                VRow("二排左侧加热", R.drawable.ic_v_seat, first = true) {
-                    Text(levelText((s?.raw?.get("1879") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
-                }
-                VRow("二排右侧加热", R.drawable.ic_v_seat) {
-                    Text(levelText((s?.raw?.get("1880") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
-                }
-                VRow("二排左侧通风", R.drawable.ic_v_wind) {
-                    Text(levelText((s?.raw?.get("3727") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
-                }
-                VRow("二排右侧通风", R.drawable.ic_v_wind) {
-                    Text(levelText((s?.raw?.get("3728") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "档位为 0 表示功能关闭；若车辆没有对应选装，云端可能不会回报该信号。",
-                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                    color = D.ink3
-                )
-            }
-        }
-
-        // 三排：只有六座 / 七座车才有（C16），五座车（C10 / C11 / B10）直接不显示这一块
-        if (spec.thirdRow) {
-            Gap(9)
-            VCard(pad = 14) {
-                CardHead("三排座椅", "${spec.seatText} · 按车支持", icon = R.drawable.ic_v_seat, big = true)
-                VRow("三排左侧加热", R.drawable.ic_v_seat, first = true) {
-                    Text(levelText((s?.raw?.get("12276") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
-                }
-                VRow("三排右侧加热", R.drawable.ic_v_seat) {
-                    Text(levelText((s?.raw?.get("12277") ?: 0.0).toInt()), style = T.cap, color = D.ink2)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "三排只有加热、没有通风，也不能单独控制，这里只显示车上的实际档位。",
-                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                    color = D.ink3
-                )
-            }
-        }
     }
 }

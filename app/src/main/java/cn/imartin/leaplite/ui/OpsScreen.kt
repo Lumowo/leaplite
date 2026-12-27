@@ -57,7 +57,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
 
     Screen {
         // 一句话结论：先告诉人这张表是活的还是空的
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -68,7 +68,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
                     Spacer(Modifier.height(3.dp))
                     Text(
                         when {
-                            total <= 0 -> "车控、刷新、改设置、登录都会在这里留一条"
+                            total <= 0 -> "车控、刷新、改设置、登录都会留一条"
                             st.ops.isEmpty() -> "这个列表还没读出来，点「重读」"
                             else -> "最近 ${st.ops.size} 条 · 最近一次 ${opTime(st.ops.first().ts)}"
                         },
@@ -90,7 +90,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
             if (bad > 0) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "$bad 条失败或未确认，点下面「只看异常」看是哪些",
+                    "$bad 条失败或未确认，可切「只看异常」筛选",
                     style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                     color = D.warn
                 )
@@ -104,7 +104,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
         ) { i -> onlyBad = i == 1 }
 
         Gap(9)
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             CardHead("记录明细", if (onlyBad) "只看异常 · ${rows.size} 条" else "${rows.size} 条")
             if (rows.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
@@ -117,6 +117,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
                 }
             } else {
                 rows.forEachIndexed { i, o ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 66.dp).height(1.dp).background(D.line))
                     OpRow(
                         o = o,
                         expanded = open == i,
@@ -129,12 +130,6 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
 
         if (st.ops.isNotEmpty()) {
             Gap(9)
-            Text(
-                "清空只删本机这张表，车和云端都不受影响。记录随月度账本一起导出 CSV。",
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                color = D.ink3
-            )
-            Spacer(Modifier.height(10.dp))
             Btn("清空操作记录", primary = false) { askClear = true }
         }
         Gap(9)
@@ -143,7 +138,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
     if (askClear) {
         ConfirmDialog(
             title = "清空操作记录",
-            body = "只删本机这张表，车和云端都不受影响。清空后这段时间点过什么就再也查不到了。",
+            body = "只删除本机操作日志，不影响车辆云端，清空后无法恢复。",
             okText = "清空",
             onOk = {
                 askClear = false
@@ -190,7 +185,8 @@ internal fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit, onCopy: () ->
             )
         }
         if (expanded) {
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.padding(start = 66.dp)) {
             Text(
                 opKind(o.kind) + (if (o.detail.isNullOrBlank()) "" else " · ${o.detail}"),
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
@@ -200,10 +196,10 @@ internal fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit, onCopy: () ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "复制这条",
-                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                    style = T.micro.copy(fontSize = 11.sp),
                     color = D.accent,
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(D.accentSoft)
                         .pressable {
                             val line = "${opTime(o.ts)} ${opKind(o.kind)} ${o.label} $word" +
@@ -215,6 +211,7 @@ internal fun OpRow(o: OpLog, expanded: Boolean, onTap: () -> Unit, onCopy: () ->
                         }
                         .padding(horizontal = 11.dp, vertical = 7.dp)
                 )
+            }
             }
         }
     }

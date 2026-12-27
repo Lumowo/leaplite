@@ -88,6 +88,19 @@ object Notifier {
     fun clearAlert(ctx: Context) {
         runCatching { NotificationManagerCompat.from(ctx).cancel(ID_ALERT) }
     }
+    /** 发送独立 ID 的通知（供 OTA 升级与官方新消息使用），避免顶掉离车提醒那条常驻告警。 */
+    fun alertExtra(ctx: Context, id: Int, title: String, body: String) {
+        val n = NotificationCompat.Builder(ctx, CH_ALERT)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(tap(ctx))
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(id, n) }
+    }
 }
 
 class WatchService : Service() {
@@ -128,6 +141,25 @@ class WatchService : Service() {
         super.onDestroy()
     }
 
+    /**
+     * Android 14+ 对 dataSync 前台服务有累计运行时限（通常 6 小时），超时回调若不处理服务会被系统停掉，
+     * 且 START_STICKY 对超时强杀不会自动拉起。这里主动重启服务实例，把值守接续下去。
+     */
+    @android.annotation.TargetApi(android.os.Build.VERSION_CODES.Q)
+    override fun onTimeout(startId: Int) {
+        super.onTimeout(startId)
+        runCatching {
+            Ledger.op(applicationContext, Repo.get(this).vin(), "watch", "后台值守超时重启", 1, "触发系统前台服务时限，自动续跑")
+        }
+        runCatching {
+            job?.cancel()
+            job = null
+            stopForeground(Service.STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+        }
+        start(applicationContext)
+    }
+
     private suspend fun loop() {
         val repo = Repo.get(this)
         var parkedSince = 0L
@@ -138,13 +170,15 @@ class WatchService : Service() {
         var lastAuthAlert = 0L
         var lastReadAlert = 0L
         var prevCharging: Boolean? = null
+        var lastMsgPollAt = 0L
         /** 已经提醒到的低电档位：0 = 30%、1 = 20%、2 = 10%，-1 表示还没提醒 */
         var socTierDone = -1
         val socTiers = doubleArrayOf(30.0, 20.0, 10.0)
 
         while (currentCoroutineContext().isActive) {
+            repo.store.lastWatchBeatAt = System.currentTimeMillis()
             val store = repo.store
-            val interval = (store.pollSec.coerceIn(30, 900)) * 1000L
+            var intervalMs = (store.pollSec.coerceIn(30, 900)) * 1000L
             if (!repo.loggedIn()) {
                 delay(60_000)
                 continue
@@ -182,7 +216,7 @@ class WatchService : Service() {
                         )
                     }
                 }
-                delay(interval)
+                delay(intervalMs)
                 continue
             }
 
@@ -251,6 +285,21 @@ class WatchService : Service() {
             }
             prevCharging = chargingNow
 
+            // 官方车辆消息 / 车机 OTA 推送检查：每 10 分钟查一次（首次只记时间基线，不弹历史消息）
+            if ((store.msgNotifyOta || store.msgNotifyAll) && nowMs - lastMsgPollAt >= 10 * 60_000L) {
+                lastMsgPollAt = nowMs
+                runCatching { repo.pollCarMessagesForNotify() }
+            }
+
+            // 自适应轮询：Boost 加速窗口按 20s 读云端缓存；行驶中最多 30s 一次抓行程；驻车维持设定间隔。
+            // 全部只是读取云端返回，不主动唤醒深睡车辆。
+            val boostNow = store.boostUntil > System.currentTimeMillis()
+            intervalMs = when {
+                boostNow -> 20_000L
+                !st.parked -> minOf(intervalMs, 30_000L)
+                else -> (store.pollSec.coerceIn(30, 900)) * 1000L
+            }
+
             val key = issues.joinToString("|")
             val now = System.currentTimeMillis()
             if (issues.isEmpty()) {
@@ -291,7 +340,7 @@ class WatchService : Service() {
                     )
                 }
             }
-            delay(interval)
+            delay(intervalMs)
         }
     }
 }
@@ -302,7 +351,5 @@ class BootReceiver : BroadcastReceiver() {
         if (repo.store.remindEnabled && repo.loggedIn()) {
             WatchService.start(context)
         }
-        // 重启或覆盖安装都会清掉闹钟，这里重新排定时备车
-        PrepScheduler.reschedule(context)
     }
 }

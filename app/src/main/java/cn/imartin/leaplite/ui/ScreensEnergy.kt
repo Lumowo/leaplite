@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import cn.imartin.leaplite.data.ChargeDetail
 import cn.imartin.leaplite.data.ChargeSession
 import cn.imartin.leaplite.data.ConsumptionDay
 import cn.imartin.leaplite.data.DayDetail
+import cn.imartin.leaplite.data.TripRecord
 import cn.imartin.leaplite.data.Ledger
 import cn.imartin.leaplite.data.OpLog
 import cn.imartin.leaplite.data.Sample
@@ -90,7 +92,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "充电",
+                    "能耗",
                     style = T.h1.copy(
                         fontSize = 18.sp,
                         lineHeight = 23.sp,
@@ -126,7 +128,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             plugged -> "交流慢充"
             else -> "未连接"
         }
-        VCard(pad = 12) {
+        VCard(pad = 16) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(
                     ratio = ((s?.soc ?: 0.0) / 100.0).toFloat(),
@@ -245,11 +247,30 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     color = D.ink3
                 )
             }
+
+            if (capabilities.abilities.isEmpty() || capabilities.abilities.contains("53")) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("充电枪电子锁", style = T.cap.copy(fontSize = 11.sp), color = D.ink3, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(D.accentSoft)
+                            .pressable {
+                                if (s?.charging == true) vm.note("请先停止充电再解锁充电枪")
+                                else vm.askConfirm("解锁充电枪？", "确认远程解锁充电枪电子锁？解锁后即可拔枪，请在车辆停稳时操作。", "解锁充电枪") { vm.unlockCharger() }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("解锁充电枪", style = T.capM.copy(fontSize = 11.5.sp), color = D.accent)
+                    }
+                }
+            }
         }
         Gap(9)
 
         // 电池状态（预热 / 加热功率 / 快慢充都是车端真实数据）
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             CardHead(
                 "电池状态",
                 when {
@@ -260,7 +281,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     else -> null
                 },
                 accent = (s?.ptcKw ?: 0.0) > 0,
-                note = "插枪、天冷或快充前车端可能自动加热；是否真在加热以加热功率为准。",
+                note = "车端天冷或快充前会自动预热，是否真在加热以功率为准。",
                 big = true
             )
             MiniStats(
@@ -301,7 +322,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         // 增程版才有油箱：纯电车不会回报油量，这一整块直接不出现
         if (s?.fuelPct != null) {
             Gap(9)
-            VCard(pad = 14) {
+            VCard(pad = 16) {
                 val low = s.fuelPct < 15
                 CardHead(
                     "油箱",
@@ -324,7 +345,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(9)
 
         // 充电历史：本机记录合并出来的每次充电（电量连续上升算一次）
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             val list = st.sessions
             CardHead(
                 "充电历史",
@@ -337,7 +358,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             )
             if (list.isEmpty()) {
                 Text(
-                    "插枪充电时多刷新几次，App 会把电量一路往上涨的几次记录合成一次充电，记在这里。数据只存本机。",
+                    "插枪后多刷新几次，电量上涨的一段会合成一次充电（只存本机）。",
                     style = T.cap.copy(fontSize = 12.sp),
                     color = D.ink3
                 )
@@ -391,10 +412,8 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "按电量涨了多少个百分点估算，一次满充约 ${st.packKwh.toInt()} 度电，电费按 " +
-                        String.format(Locale.CHINA, "%.2f", st.priceYuan) +
-                        " 元/度算（设置里能改）。车端不给每次充电的账单，只能这样还原。",
-                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                    "按电量涨幅估算（满充约 ${st.packKwh.toInt()} 度 · " + String.format(Locale.CHINA, "%.2f", st.priceYuan) + " 元/度），非官方账单。",
+                    style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.sp, lineHeight = 15.sp),
                     color = D.ink3
                 )
             }
@@ -402,7 +421,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(9)
 
         // 耗电历史：按日末 SOC 差 + 当日充电量还原，和充电历史使用同一套本机快照。
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             val consumption = st.consumptions
             CardHead(
                 "耗电历史",
@@ -413,9 +432,54 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 icon = R.drawable.ic_v_chart,
                 big = true
             )
+            run {
+                val boostUntil = st.boostUntil
+                val nowTick = remember(boostUntil) { mutableStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(boostUntil) {
+                    while (boostUntil > System.currentTimeMillis()) {
+                        nowTick.value = System.currentTimeMillis()
+                        delay(30_000L)
+                    }
+                    nowTick.value = System.currentTimeMillis()
+                }
+                val leftMin = ((boostUntil - nowTick.value) / 60_000L).coerceAtLeast(0L)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(D.bg)
+                        .padding(horizontal = 11.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("行程自动记录", style = T.capM.copy(fontSize = 11.5.sp), color = D.ink)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            if (leftMin > 0L) "20 秒一次读云端缓存，不唤醒车辆"
+                            else "行驶中自动采样，短途起终点可开加速",
+                            style = T.micro.copy(fontSize = 9.5.sp),
+                            color = if (leftMin > 0L) D.accent else D.ink3
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(D.accentSoft)
+                            .pressable { if (leftMin > 0L) vm.stopBoost() else vm.boostTrips(30) }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            if (leftMin > 0L) "停止 · 剩${leftMin}分" else "加速30分",
+                            style = T.capM.copy(fontSize = 10.5.sp),
+                            color = D.accent
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             if (consumption.isEmpty()) {
                 Text(
-                    "每天刷新车况并留下里程、电量记录后，App 会结合当天充电量估算耗电。数据只存本机，不会上传行程。",
+                    "每天留下里程和电量快照后自动估算当日耗电（只存本机）。",
                     style = T.cap.copy(fontSize = 12.sp),
                     color = D.ink3
                 )
@@ -473,16 +537,15 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "按日末电量差并加回区间充电量估算，包含行驶、空调和驻车用电；不是车端行程电耗。" +
-                        "跨天太久、充电采样缺失或里程回退的日期不展示。",
-                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                    "按日末电量差加回充电量估算（含空调与驻车用电），非车端行程电耗。",
+                    style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.sp, lineHeight = 15.sp),
                     color = D.ink3
                 )
             }
         }
         Gap(9)
 
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             CardHead(
                 "近 7 天电量",
                 if (series.size >= 2) "充电 ${Sample.chargeCount(week)} 次" else "采样中",
@@ -499,7 +562,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(9)
 
         // 充电上限
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             CardHead("充电上限", "$target%", accent = true, big = true)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 for (p in listOf(50, 60, 70, 80, 90, 100)) {
@@ -536,7 +599,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(9)
 
         // 预约充电
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             CardHead(
                 "预约充电",
                 st.plan?.let { "${it.begin} – ${it.end}" } ?: "未读取",
@@ -566,7 +629,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(9)
 
         // 充电养护：开始/停止已放到顶部主卡，这里只保留车辆养护开关
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             CardHead("充电养护", "开关状态与车端同步", big = true)
             VRow("健康充电", R.drawable.ic_v_shield, first = true) {
                 Text(
@@ -605,7 +668,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "关不掉：停止指令发过了，车端还在加热，开关已经自动回到「开」。插着枪、天冷、快充前车会自己判断要不要加热，温度到位才会停。",
+                        "车端仍在加热，开关已回「开」，温度到位才会停。",
                         style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                         color = D.warn,
                         modifier = Modifier.weight(1f)
@@ -621,16 +684,10 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
-                "开关跟着车端走：车端在加热它就显示开，加热停了才熄。手动关不掉时会自己回到开并提示你。",
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                color = D.ink3
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "健康充电是慢充养护，日常建议一直开；预热留给天冷快充前用。",
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                "健康充电建议慢充日常开启；预热留给天冷快充前。",
+                style = T.cap.copy(fontSize = 11.sp, lineHeight = 16.sp),
                 color = D.ink3
             )
         }
@@ -639,10 +696,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
     if (ptcAsk) {
         ConfirmDialog(
             title = "开始电池预热？",
-            body = "预热是把电池加热到适合快充的温度，天冷快充前用最有意义，平时开着只是白耗电。\n\n" +
-                "要提醒一句：发出去之后不一定能马上手动关掉。车端会自己判断——插着枪、天冷、快充前它都可能继续加热，" +
-                "官方 App 也拦不住，只有温度到位或者车自己决定才会停。\n\n" +
-                "这里的开关跟着车端真实状态走：关不掉时它会自动回到「开」，并告诉你没关掉。",
+            body = "天冷快充前预热最有效，平时开着较费电。\n\n预热启动后由车端接管，温度到位才会停；手动关不掉时开关会回到「开」并提示你。",
             okText = "开始预热",
             onOk = {
                 ptcAsk = false
@@ -685,39 +739,22 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
 @Composable
 fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
     Screen {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            VIcon(R.drawable.ic_v_shield, 20, D.accent)
-            Spacer(Modifier.width(9.dp))
-            // 标题在顶部返回条上，这里只留一句说明，不再画一遍"安全"
-            Text(
-                "停车监控和驻车照片要看账号权限",
-                style = T.cap.copy(fontSize = 12.sp),
-                color = D.ink2
+        VCard(pad = 16) {
+            CardHead(
+                "停车监控",
+                if (s?.sentry == true) "已布防" else "未开启",
+                accent = s?.sentry == true,
+                icon = R.drawable.ic_v_shield,
+                note = "锁车后原地录像，耗电略增；子账号常无权限",
+                big = true
             )
-        }
-        Gap(9)
-
-        VCard(pad = 14) {
-            CardHead("停车监控", if (s?.sentry == true) "已布防" else "未开启", accent = s?.sentry == true, big = true)
-            VRow("开关", R.drawable.ic_v_shield, first = true) {
-                Text(
-                    if (s?.sentry == true) "耗电略增" else "开启后耗电略增",
-                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                    color = D.ink3,
-                    modifier = Modifier.padding(end = 10.dp)
-                )
+            VRow("监控开关", first = true) {
                 CarToggle("sentry", s?.sentry == true) { vm.sentry(it) }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "锁车后原地录像，耗电比平时多一点。主账号一般有权限，共用车的子账号常被车端拒绝。",
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                color = D.ink3
-            )
         }
 
         Gap(9)
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             CardHead("车身状态", big = true)
             VRow("车门", R.drawable.ic_v_unlock, first = true) {
                 Text(
@@ -778,14 +815,15 @@ fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         }
 
         Gap(9)
-        val bmp = remember(st.photo) {
-            st.photo?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
+        val photoBmp = remember(st.photo) {
+            st.photo?.let { bytes -> runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() }
         }
-        VCard(pad = 14) {
-            CardHead("驻车照片", "重新获取", accent = true, onClick = { vm.loadPhoto() }, big = true)
-            if (bmp != null) {
+        VCard(pad = 16) {
+            CardHead("驻车照片", if (photoBmp != null) "重新获取" else null, accent = true, onClick = if (photoBmp != null) ({ vm.loadPhoto() }) else null, icon = R.drawable.ic_v_chart, big = true)
+            val showBmp = photoBmp
+            if (showBmp != null) {
                 Image(
-                    bitmap = bmp.asImageBitmap(),
+                    bitmap = showBmp.asImageBitmap(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -795,16 +833,13 @@ fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 )
             } else {
                 Text(
-                    if ((s?.raw?.get("3638") ?: 0.0) != 0.0) {
-                        "车端说这张照片已经有了，点右上角「重新获取」；刚停好车要等半分钟左右照片才传完。"
-                    } else {
-                        "车端还没有照片。停好车、锁好车，再点右上角「重新获取」。"
-                    },
+                    if ((s?.raw?.get("3638") ?: 0.0) != 0.0) "车端已有照片，停稳后需等约半分钟上传完成。"
+                    else "锁车停稳后，点下方从云端获取照片。",
                     style = T.cap,
                     color = D.ink2
                 )
                 Spacer(Modifier.height(11.dp))
-                Btn("从云端获取", primary = false) { vm.loadPhoto() }
+                Btn("从云端获取照片", primary = true) { vm.loadPhoto() }
             }
         }
     }
@@ -826,13 +861,34 @@ private fun mdHm(ts: Long): String = runCatching {
 }.getOrDefault("—")
 
 @Composable
-private fun DayDetailDialog(
+internal fun DayDetailDialog(
     day: ConsumptionDay,
     detail: DayDetail?,
     onClose: () -> Unit,
     onCopy: () -> Unit
 ) {
+    val ctx = LocalContext.current
+    val repo = remember { cn.imartin.leaplite.data.Repo.get(ctx) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var localTrips by remember(detail) { mutableStateOf<List<TripRecord>?>(null) }
+    val shownTrips = localTrips ?: detail?.trips ?: emptyList()
+    var ecMap by remember { mutableStateOf<Map<Long, cn.imartin.leaplite.data.TripEc>>(emptyMap()) }
+    var undoState by remember { mutableStateOf(cn.imartin.leaplite.data.TripEnergyStore.hasUndo(ctx, repo.vin())) }
+    var ecBusy by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(shownTrips) {
+        val v = repo.vin()
+        ecMap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val m = HashMap<Long, cn.imartin.leaplite.data.TripEc>()
+            for (tr in shownTrips) {
+                cn.imartin.leaplite.data.TripEnergyStore.getEc(ctx, v, tr.startTs)?.let { m[tr.startTs] = it }
+            }
+            m
+        }
+    }
+
     val allOps = detail?.ops ?: emptyList()
+    var openTripForDay by remember { mutableStateOf<TripRecord?>(null) }
 
     Dialog(onDismissRequest = onClose) {
         val shape = RoundedCornerShape(24.dp)
@@ -894,7 +950,7 @@ private fun DayDetailDialog(
                 DetailMetric("区间充入", "${String.format(Locale.CHINA, "%.1f", day.chargedKwh)} 度", Modifier.weight(1f))
             }
 
-            Spacer(Modifier.height(15.dp))
+            Spacer(Modifier.height(16.dp))
             DetailSectionTitle("充电补能", if (detail == null) "读取中" else "${detail.charges.size} 段")
             Column(
                 Modifier
@@ -905,7 +961,7 @@ private fun DayDetailDialog(
             ) {
                 when {
                     detail == null -> DetailEmptyText("正在读取当天充电采样…")
-                    detail.charges.isEmpty() -> DetailEmptyText("这个区间没有识别到充电段")
+                    detail.charges.isEmpty() -> DetailEmptyText("本区间没有识别到充电段")
                     else -> detail.charges.forEachIndexed { i, charge ->
                         if (i > 0) {
                             Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
@@ -943,7 +999,118 @@ private fun DayDetailDialog(
                 }
             }
 
-            Spacer(Modifier.height(15.dp))
+            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
+            DetailSectionTitle("行程记录", if (detail == null) "读取中" else "${shownTrips.size} 趟 · 本机采样")
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(D.bg)
+                    .padding(horizontal = 12.dp)
+            ) {
+                when {
+                    detail == null -> DetailEmptyText("正在读取当天行程…")
+                    shownTrips.isEmpty() -> DetailEmptyText("暂无单次行程：开车时刷新会自动记录，停稳 5 分钟后结算。")
+                    else -> shownTrips.forEachIndexed { ti, tr ->
+                        if (ti > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+                        Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+                            Column(Modifier.fillMaxWidth().pressable { openTripForDay = tr }) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "${mdHm(tr.startTs)} → ${mdHm(tr.endTs)}",
+                                        style = T.capM.copy(fontSize = 12.sp),
+                                        color = D.ink,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        "${String.format(Locale.CHINA, "%.1f", tr.km)} km",
+                                        style = T.capM.copy(fontSize = 12.sp),
+                                        color = D.accent
+                                    )
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    "电量 ${n0(tr.startSoc)}→${n0(tr.endSoc)}% · ${tr.minutes} 分钟 ›",
+                                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                                    color = D.ink3
+                                )
+                                ecMap[tr.startTs]?.let { ec ->
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        String.format(Locale.CHINA, "官方分项：驱动 %.2f · 空调 %.2f · 其它 %.2f 度", ec.driver, ec.ac, ec.other),
+                                        style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                                        color = D.accent
+                                    )
+                                }
+                            }
+                            if (ti < shownTrips.size - 1) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    Text(
+                                        "与上一趟合并",
+                                        style = T.micro.copy(fontSize = 10.5.sp),
+                                        color = D.accent,
+                                        modifier = Modifier.pressable {
+                                            val prev = shownTrips[ti + 1]
+                                            val vin = repo.vin()
+                                            if (vin != null) {
+                                                runCatching {
+                                                    cn.imartin.leaplite.data.TripEnergyStore.mergeIntoPrev(ctx, vin, prev, tr)
+                                                }.onSuccess {
+                                                    localTrips = Ledger.tripsBetween(ctx, vin, day.startTs, day.endTs)
+                                                    undoState = cn.imartin.leaplite.data.TripEnergyStore.hasUndo(ctx, vin)
+                                                    android.widget.Toast.makeText(ctx, "已与上一趟合并，点下方「撤销上次行程合并」可还原", android.widget.Toast.LENGTH_SHORT).show()
+                                                }.onFailure {
+                                                    android.widget.Toast.makeText(ctx, it.message ?: "合并失败", android.widget.Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }.padding(start = 8.dp, top = 4.dp, bottom = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            SoftAction(
+                if (ecBusy) "正在拉取官方能耗…" else "同步本区间官方能耗分项",
+                Modifier.fillMaxWidth(),
+                primary = false,
+                enabled = !ecBusy
+            ) {
+                if (ecBusy) return@SoftAction
+                ecBusy = true
+                scope.launch {
+                    val (attempt, okCnt) = runCatching {
+                        repo.syncTripsEnergyBatch(shownTrips, 8)
+                    }.getOrDefault(Pair(0, 0))
+                    ecBusy = false
+                    undoState = cn.imartin.leaplite.data.TripEnergyStore.hasUndo(ctx, repo.vin())
+                    val msg = when {
+                        okCnt > 0 -> "已拉取 $okCnt 趟官方能耗分项"
+                        attempt == 0 -> "本区间行程暂无待补拉的电量消耗，或均已同步"
+                        else -> repo.lastTripEcHint.ifBlank { "云端暂未返回本区间行程的官方分项" }
+                    }
+                    android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            if (undoState) {
+                Spacer(Modifier.height(6.dp))
+                SoftAction("撤销上次行程合并", Modifier.fillMaxWidth(), primary = false) {
+                    val vin = repo.vin()
+                    val ok = cn.imartin.leaplite.data.TripEnergyStore.undoLastMerge(ctx, vin)
+                    if (ok) {
+                        localTrips = Ledger.tripsBetween(ctx, vin, day.startTs, day.endTs)
+                        undoState = cn.imartin.leaplite.data.TripEnergyStore.hasUndo(ctx, vin)
+                        openTripForDay = null
+                        android.widget.Toast.makeText(ctx, "已还原被合并的两趟行程", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        android.widget.Toast.makeText(ctx, "没有可撤销的合并记录", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             DetailOpsSection(
                 ops = allOps,
                 loading = detail == null,
@@ -954,10 +1121,17 @@ private fun DayDetailDialog(
 
             Spacer(Modifier.height(11.dp))
             Text(
-                "统计区间为上一次有效车况快照到本次快照，不一定对应完整自然日；跨天太久或采样缺失的日期不会生成耗电记录。" +
-                    "操作流水只保留最近 2000 条。",
+                "区间按相邻快照计算，非完整自然日；操作流水保留最近 2000 条。",
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                 color = D.ink3
+            )
+        }
+
+        openTripForDay?.let { tr ->
+            TripTrackDialog(
+                trip = tr,
+                packKwh = cn.imartin.leaplite.data.Store(androidx.compose.ui.platform.LocalContext.current).packKwh,
+                onClose = { openTripForDay = null }
             )
         }
     }
@@ -1060,7 +1234,7 @@ private fun ChargeDetailDialog(
                 )
             }
 
-            Spacer(Modifier.height(15.dp))
+            Spacer(Modifier.height(16.dp))
             DetailOpsSection(
                 ops = detail?.ops ?: emptyList(),
                 loading = detail == null,

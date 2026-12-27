@@ -30,6 +30,7 @@ object K {
     const val P_VERIFY_PWD = "v3/api/appoperate/verifyoperatepwdnew"
     const val P_HEALTHY = "v3/api/healthyCharging/control"
     const val P_CONFIG = "v3/api/vehicleinfo/commonConfig"
+    const val P_APPOINTMENT = "v3/api/vehicle/v1/app/remote/ctl/getAppointment"
     const val P_CHASSIS = "v3/api/chassis/query"
     const val P_MILEAGE = "v3/api/drivingrecord/mileage/energy/detail"
     const val P_EC_RANK = "v3/api/drivingrecord/getLastNweeks100kmECAndRank"
@@ -403,16 +404,20 @@ class Api(val s: Sess) {
     fun remote(vin: String, cmdId: Int, state: Map<String, Any?>): JSONObject {
         val obj = JSONObject()
         state.forEach { (k, v) -> obj.put(k, v) }
+        return remoteJson(vin, cmdId, obj.toString())
+    }
+
+    /** 直接下发已序列化的 JSON 字符串，支持 360/171/361 的嵌套对象与数组。 */
+    fun remoteJson(vin: String, cmdId: Int, stateJson: String): JSONObject {
         val body = linkedMapOf<String, Any?>(
             "cmdid" to cmdId.toString(),
-            "state" to obj.toString(),
+            "state" to stateJson,
             "carvin" to vin,
             "nonce" to (1000000..9999999).random().toString()
         )
         s.pin?.takeIf { it.isNotEmpty() }?.let { body["oppwd"] = Cr.encPin(it, s.carToken) }
         return carPost(K.P_REMOTE, body)
     }
-
     fun verifyPin(vin: String): JSONObject {
         val body = linkedMapOf<String, Any?>("vin" to vin)
         s.pin?.takeIf { it.isNotEmpty() }?.let { body["oprpwd"] = Cr.encPin(it, s.carToken) }

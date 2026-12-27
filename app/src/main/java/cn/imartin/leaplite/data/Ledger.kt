@@ -70,7 +70,8 @@ data class DayCharge(
 data class DayDetail(
     val consumption: ConsumptionDay,
     val charges: List<DayCharge>,
-    val ops: List<OpLog>
+    val ops: List<OpLog>,
+    val trips: List<TripRecord> = emptyList()
 )
 
 /** 单次充电详情：合并后的充电段、采样统计和同区间操作流水。 */
@@ -95,12 +96,12 @@ data class OpLog(
 )
 
 /**
- * 库版本 4 的由来，别再往回调：
+ * 库版本 4 的由来，别再往回调（当前为 5，新增 trip 单次行程轨迹表）：
  * 1.48 曾把版本提到 3（装过那一版的人库已经是 3），后来那版功能回退、代码回到 2，
  * 但手机上的库不会跟着降级。于是 1.50 再写 3 时 old==3==new，onUpgrade 根本不跑，
  * op 表永远建不出来，插入被 runCatching 吞掉 —— 记录页一直是空的。
  */
-class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 4) {
+class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 5) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE day(vin TEXT NOT NULL, d TEXT NOT NULL, " +
@@ -111,6 +112,7 @@ class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 4) {
                 "charging INTEGER NOT NULL, kw REAL NOT NULL, PRIMARY KEY(vin, ts))"
         )
         db.execSQL(OP_TABLE)
+        db.execSQL(TripTracker.TRIP_TABLE_SQL)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
@@ -125,6 +127,9 @@ class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 4) {
             // 操作记录表。用 IF NOT EXISTS：装过 1.48 的库已经是 3，旧 3 里没有这张表，
             // 这一条是把它补上的唯一机会，重复执行也安全
             db.execSQL(OP_TABLE)
+        }
+        if (old < 5) {
+            db.execSQL(TripTracker.TRIP_TABLE_SQL)
         }
     }
 
@@ -141,6 +146,23 @@ class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 4) {
  * 跨天差值大于 3 天的不计入充电估算，避免停车一周被当成充了一大口。
  */
 object Ledger {
+
+/** 单次行程轨迹：由 TripTracker 停稳超过 5 分钟后落库，只留最近 365 天。 */
+    fun saveTrip(ctx: Context, vin: String?, trip: TripRecord) {
+        if (vin.isNullOrEmpty()) return
+        runCatching { TripTracker.writeRow(db(ctx), vin, trip) }
+    }
+
+    /** 删除指定主键的单次行程（供行程合并后移除被并入的后一趟）。 */
+    fun deleteTrip(ctx: Context, vin: String?, startTs: Long) {
+        if (vin.isNullOrEmpty()) return
+        runCatching { db(ctx).delete("trip", "vin=? AND startTs=?", arrayOf(vin, startTs.toString())) }
+    }
+    /** 查询与 [fromTs, toTs] 有交集的单次行程，按开始时间倒序。 */
+    fun tripsBetween(ctx: Context, vin: String?, fromTs: Long, toTs: Long, limit: Int = 60): List<TripRecord> {
+        if (vin.isNullOrEmpty()) return emptyList()
+        return TripTracker.readBetween(db(ctx), vin, fromTs, toTs, limit)
+    }
 
     /** 电池容量兜底值：设置里没填时按 C10 的 70 kWh 算 */
     private const val DEFAULT_PACK_KWH = 70.0
@@ -245,6 +267,29 @@ object Ledger {
     fun clearOps(ctx: Context, vin: String?) {
         if (vin.isNullOrEmpty()) return
         runCatching { db(ctx).execSQL("DELETE FROM op WHERE vin=?", arrayOf(vin)) }
+    }
+
+    /** 清空本车账本快照与充电采样（不动登录态、设置项和操作记录）。 */
+    fun clearLedger(ctx: Context, vin: String?) {
+        if (vin.isNullOrEmpty()) return
+        runCatching {
+            val d = db(ctx)
+            d.execSQL("DELETE FROM day WHERE vin=?", arrayOf(vin))
+            d.execSQL("DELETE FROM snap WHERE vin=?", arrayOf(vin))
+        }
+    }
+
+    /** 账本里出现过的月份（yyyy-MM 倒序，供月度下钻）。 */
+    fun monthKeys(ctx: Context, vin: String?, limit: Int = 6): List<String> {
+        if (vin.isNullOrEmpty()) return emptyList()
+        val out = ArrayList<String>()
+        runCatching {
+            db(ctx).rawQuery(
+                "SELECT DISTINCT substr(d,1,7) AS ym FROM day WHERE vin=? ORDER BY ym DESC LIMIT ?",
+                arrayOf(vin, limit.toString())
+            ).use { c -> while (c.moveToNext()) out.add(c.getString(0)) }
+        }
+        return out
     }
 
     fun record(ctx: Context, vin: String?, odo: Double?, soc: Double?, charging: Boolean = false, kw: Double? = null) {
@@ -360,7 +405,7 @@ object Ledger {
      * 耗电历史：把相邻两天的日末 SOC 差，加回区间内充电段估算电量。
      * 只保留日期间隔不超过 3 天、里程没有回退且充电采样没有明显缺失的区间。
      */
-    fun consumptionDays(ctx: Context, vin: String?, limit: Int = 14): List<ConsumptionDay> {
+    fun consumptionDays(ctx: Context, vin: String?, limit: Int = 14, monthPrefix: String? = null): List<ConsumptionDay> {
         if (vin.isNullOrEmpty()) return emptyList()
         val days = load(ctx, vin).filter { it.soc >= 0.0 }
         if (days.size < 2) return emptyList()
@@ -419,7 +464,9 @@ object Ledger {
                 )
             )
         }
-        return out.sortedByDescending { it.endTs }.take(limit)
+        val sorted = out.sortedByDescending { it.endTs }
+        return if (monthPrefix != null) sorted.filter { it.day.startsWith(monthPrefix) }.take(200)
+        else sorted.take(limit)
     }
 
     /** 单日详情：耗电卡片对应的快照区间、区间内充电段和操作流水。 */
@@ -433,7 +480,8 @@ object Ledger {
             }.sortedBy { it.session.startTs }
         }
         val ops = opsBetween(ctx, vin, day.startTs, day.endTs)
-        return DayDetail(day, charges, ops)
+        val trips = if (vin.isNullOrEmpty()) emptyList() else tripsBetween(ctx, vin, day.startTs, day.endTs)
+        return DayDetail(day, charges, ops, trips)
     }
 
     /** 单次充电详情：采样点数、峰值功率和同一时间段的操作记录。 */
@@ -632,6 +680,16 @@ object Ledger {
                 .append(String.format(java.util.Locale.CHINA, "%.2f", s.kwh)).append(',')
                 .append(s.minutes).append(',')
                 .append(s.avgKw?.let { String.format(java.util.Locale.CHINA, "%.2f", it) } ?: "")
+                .append('\n')
+        }
+        sb.append("\n## 耗电估算（只读参考）\n")
+        sb.append("end_day,km,used_kwh,charged_kwh,kwh_per_100km\n")
+        consumptionDays(ctx, vin, limit = 1000).sortedBy { it.day }.forEach { c ->
+            sb.append(c.day).append(',')
+                .append(String.format(java.util.Locale.CHINA, "%.1f", c.km)).append(',')
+                .append(String.format(java.util.Locale.CHINA, "%.2f", c.usedKwh)).append(',')
+                .append(String.format(java.util.Locale.CHINA, "%.2f", c.chargedKwh)).append(',')
+                .append(c.efficiencyKwh100?.let { String.format(java.util.Locale.CHINA, "%.1f", it) } ?: "")
                 .append('\n')
         }
         sb.append("\n## 操作记录\n")

@@ -23,6 +23,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -70,10 +71,10 @@ import androidx.core.view.WindowCompat
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cn.imartin.leaplite.ui.AutomateScreen
-import cn.imartin.leaplite.ui.ComfortScreen
 import cn.imartin.leaplite.ui.ClimateScreen
 import cn.imartin.leaplite.ui.D
 import cn.imartin.leaplite.ui.DiagScreen
+import cn.imartin.leaplite.ui.DvrCorrectScreen
 import cn.imartin.leaplite.ui.EnergyScreen
 import cn.imartin.leaplite.ui.HomeScreen
 import cn.imartin.leaplite.ui.LocationScreen
@@ -83,6 +84,7 @@ import cn.imartin.leaplite.ui.OpsScreen
 import cn.imartin.leaplite.ui.RecordsScreen
 import cn.imartin.leaplite.ui.RemindScreen
 import cn.imartin.leaplite.ui.SafetyScreen
+import cn.imartin.leaplite.ui.AppSettingsScreen
 import cn.imartin.leaplite.ui.SettingsScreen
 import cn.imartin.leaplite.ui.T
 import cn.imartin.leaplite.ui.pressable
@@ -99,44 +101,55 @@ private val TABS = listOf(
 )
 
 private val SUB_TITLES = mapOf(
-    "comfort" to "座椅状态",
     "safety" to "安全",
     "location" to "位置",
     "remind" to "离车提醒",
     "automate" to "自动化",
     "diag" to "信号自检",
+    "dvr" to "录像矫正",
     "ops" to "操作记录",
-    "settings" to "设置"
+    "settings" to "账号与车控",
+    "app_settings" to "应用与数据"
 )
 
-private fun openCarMap(context: Context, lat: Double, lon: Double): Boolean {
+fun openCarMap(context: Context, lat: Double, lon: Double, pref: String = "auto", poiName: String = "我的车"): Boolean {
     val geoUri = Uri.parse("geo:0,0?q=$lat,$lon&z=17")
     val geoIntent = Intent(Intent.ACTION_VIEW, geoUri)
 
-    // 部分地图会把 geo q 括号中的百分号编码文案直接当作搜索词；默认高德时走它自己的标注协议。
-    @Suppress("DEPRECATION")
-    val defaultPackage = context.packageManager
-        .resolveActivity(geoIntent, PackageManager.MATCH_DEFAULT_ONLY)
-        ?.activityInfo
-        ?.packageName
-
-    if (defaultPackage == "com.autonavi.minimap") {
-        val name = URLEncoder.encode("我的车", "UTF-8")
+    fun tryAmap(): Boolean {
+        val name = URLEncoder.encode(poiName.ifBlank { "我的车" }, "UTF-8")
         val amapUri = Uri.parse(
             "androidamap://viewMap?sourceApplication=LeapLite&poiname=$name" +
                 "&lat=$lat&lon=$lon&dev=0"
         )
         val amapIntent = Intent(Intent.ACTION_VIEW, amapUri)
         val canOpenAmap = amapIntent.resolveActivity(context.packageManager) != null
-        if (canOpenAmap && runCatching { context.startActivity(amapIntent) }.isSuccess) {
-            return true
-        }
+        return canOpenAmap && runCatching { context.startActivity(amapIntent) }.isSuccess
+    }
+
+    // 用户指定系统地图选择：直接走纯坐标 geo 链接，不带中文标注避免编码乱码
+    if (pref == "geo") {
+        return runCatching { context.startActivity(geoIntent) }.isSuccess
+    }
+    if (pref == "amap" && tryAmap()) return true
+
+    // auto：系统默认地图是高德时走高德自己的标注协议
+    @Suppress("DEPRECATION")
+    val defaultPackage = context.packageManager
+        .resolveActivity(geoIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        ?.activityInfo
+        ?.packageName
+
+    if (defaultPackage == "com.autonavi.minimap" && tryAmap()) {
+        return true
     }
 
     return runCatching { context.startActivity(geoIntent) }.isSuccess
 }
 
 class MainActivity : ComponentActivity() {
+    private val routeExtra = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -147,12 +160,18 @@ class MainActivity : ComponentActivity() {
             val store = cn.imartin.leaplite.data.Repo.get(this).store
             D.apply(normalizeMode(store.themeMode))
         }
-        val startRoute = intent?.getStringExtra("route")
+        routeExtra.value = intent?.getStringExtra("route")
         setContent {
             ZoomRoot {
-                Root(startRoute)
+                Root(routeExtra.value)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        routeExtra.value = intent.getStringExtra("route")
     }
 
     /**
@@ -192,13 +211,53 @@ private fun Root(startRoute: String?) {
     var route by remember { mutableStateOf(startRoute ?: "car") }
     var lastTab by remember { mutableStateOf("car") }
 
-    LaunchedEffect(Unit) { vm.boot() }
+    LaunchedEffect(startRoute) {
+        if (!startRoute.isNullOrBlank() && (startRoute in TABS.map { it.first } || startRoute in SUB_TITLES.keys)) {
+            route = startRoute
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        vm.boot()
+        vm.silentCheckUpdateOnBoot()
+    }
+
+    // ---- 应用锁：开启后冷启动锁定；切到后台超过 60 秒再回来重新验证系统锁屏 ----
+    val km = remember { ctx.getSystemService(android.app.KeyguardManager::class.java) }
+    var appLocked by remember { mutableStateOf(vm.repo.store.appLockEnabled && st.loggedIn) }
+    var lastStopAt by remember { mutableStateOf(0L) }
+    val lockLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) {
+            appLocked = false
+        } else if (appLocked) {
+            vm.note("未完成验证，轻驭保持锁定")
+        }
+    }
+    val promptUnlock: () -> Unit = {
+        val intent = runCatching { km?.createConfirmDeviceCredentialIntent("解锁轻驭", "验证锁屏密码、指纹或人脸后使用车控") }.getOrNull()
+        if (intent != null) lockLauncher.launch(intent) else appLocked = false
+    }
+
+    LaunchedEffect(st.appLockEnabled) {
+        if (!st.appLockEnabled) appLocked = false
+    }
+    LaunchedEffect(appLocked) {
+        if (appLocked) promptUnlock()
+    }
 
     // 从后台回到前台：车况超过 45 秒没更新就静默补一次，避免看到十分钟前的电量
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.refreshIfStale()
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) lastStopAt = System.currentTimeMillis()
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (vm.repo.store.appLockEnabled && vm.repo.loggedIn() &&
+                    lastStopAt > 0L && System.currentTimeMillis() - lastStopAt > 60_000L
+                ) {
+                    appLocked = true
+                }
+                vm.refreshIfStale()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
@@ -304,27 +363,22 @@ private fun Root(startRoute: String?) {
                         "energy" -> EnergyScreen(st, st.state, vm)
                         "records" -> RecordsScreen(st, vm)
                         "more" -> MoreScreen(st, vm) { route = it }
-                        "comfort" -> ComfortScreen(st.state, vm)
                         "safety" -> SafetyScreen(st, st.state, vm)
-                        "location" -> LocationScreen(st, st.state) {
-                            val lat = st.state?.lat
-                            val lon = st.state?.lon
-                            if (lat == null || lon == null) {
-                                vm.note("车还没上报坐标，先刷新一次车况")
-                            } else {
-                                val ok = openCarMap(ctx, lat, lon)
-                                if (!ok) vm.note("手机里没有能打开地图的应用")
-                            }
+                        "location" -> LocationScreen(st, st.state, vm) { lat, lon ->
+                            val ok = openCarMap(ctx, lat, lon, st.mapPreference)
+                            if (!ok) vm.note("手机里没有能打开地图的应用")
                         }
                         "remind" -> RemindScreen(st, vm)
                         "automate" -> AutomateScreen(st, vm)
                         "diag" -> DiagScreen(st.state, vm.repo)
+                        "dvr" -> DvrCorrectScreen(vm)
                         "ops" -> OpsScreen(st, vm)
                         "settings" -> SettingsScreen(st, vm, vm.repo) {
                             vm.setWatching(false)
                             vm.logout()
                             route = "car"
                         }
+                        "app_settings" -> AppSettingsScreen(st, vm, go = { route = it })
                     }
                     // 胶囊浮在内容之上：不占布局高度，下面不留任何底条、渐变或遮罩
                     BottomBar(current = route) { k ->
@@ -363,6 +417,102 @@ private fun Root(startRoute: String?) {
         } else if (st.busy) {
             // 指令在路上：先给一个「正在下发」的动效，别让人以为点了没反应
             BusyChip()
+        }
+
+        // 全局二次确认弹窗：解锁、后备箱、降车窗以及清空数据共用
+        val confirmTitle = st.confirmTitle
+        if (confirmTitle != null) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { vm.cancelConfirm() }) {
+                val shape = RoundedCornerShape(24.dp)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .shadow(20.dp, shape, clip = false)
+                        .clip(shape)
+                        .background(D.card)
+                        .border(1.dp, D.line, shape)
+                        .padding(20.dp)
+                ) {
+                    Text(confirmTitle, style = T.h2.copy(fontSize = 17.sp), color = D.ink)
+                    Spacer(Modifier.height(10.dp))
+                    Text(st.confirmBody, style = T.cap.copy(fontSize = 13.sp, lineHeight = 20.sp), color = D.ink2)
+                    Spacer(Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(D.bg)
+                                .pressable { vm.cancelConfirm() }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("取消", style = T.capM.copy(fontSize = 13.sp), color = D.ink2)
+                        }
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(D.accent)
+                                .pressable { vm.confirmNow() }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(st.confirmLabel, style = T.capM.copy(fontSize = 13.sp), color = D.onAccent)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 应用锁遮罩：盖在最上层，不验证看不到任何车况与车控按钮
+        if (appLocked) {
+            BackHandler(enabled = true) { (ctx as? android.app.Activity)?.finish() }
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .background(D.bg)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    Modifier.size(68.dp).clip(RoundedCornerShape(22.dp)).background(D.accentSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_v_lock),
+                        contentDescription = null,
+                        tint = D.accent,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+                Text("轻驭已锁定", style = T.h2.copy(fontSize = 20.sp), color = D.ink)
+                Spacer(Modifier.height(8.dp))
+                Text("验证手机锁屏密码、指纹或人脸后继续使用", style = T.cap, color = D.ink3)
+                Spacer(Modifier.height(24.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(D.accent)
+                        .pressable { promptUnlock() }
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("解锁轻驭", style = T.capM.copy(fontSize = 15.sp), color = D.onAccent)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "退出 App",
+                    style = T.cap,
+                    color = D.ink3,
+                    modifier = Modifier.pressable { (ctx as? android.app.Activity)?.finish() }.padding(8.dp)
+                )
+            }
         }
     }
 }

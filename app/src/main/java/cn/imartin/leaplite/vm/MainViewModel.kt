@@ -6,13 +6,14 @@ import androidx.lifecycle.viewModelScope
 import cn.imartin.leaplite.data.CarState
 import cn.imartin.leaplite.data.ChargePlan
 import cn.imartin.leaplite.data.Ledger
-import cn.imartin.leaplite.data.Prep
+import cn.imartin.leaplite.data.PoiSpot
+import cn.imartin.leaplite.data.PreparePreset
 import cn.imartin.leaplite.data.Repo
 import cn.imartin.leaplite.data.Sample
 import cn.imartin.leaplite.data.Scene
 import cn.imartin.leaplite.data.TrendInfo
+import cn.imartin.leaplite.data.UpdateChecker
 import cn.imartin.leaplite.data.VehicleInfo
-import cn.imartin.leaplite.svc.PrepScheduler
 import cn.imartin.leaplite.svc.RemindEval
 import cn.imartin.leaplite.svc.WidgetUpdate
 import cn.imartin.leaplite.ui.hhmm
@@ -41,7 +42,6 @@ data class Ui(
     val watching: Boolean = false,
     val scenes: List<Scene> = emptyList(),
     val quick: List<String> = emptyList(),
-    val prep: List<Prep> = emptyList(),
     val history: List<Sample> = emptyList(),
     val themeMode: Int = 0,
     val dark: Boolean = false,
@@ -74,7 +74,28 @@ data class Ui(
     /** 位置场景最近几次触发（本机记录，新的在前） */
     val sceneLogs: List<String> = emptyList(),
     /** 本机操作记录：车控、设置、导入导出、登录，新的在前 */
-    val ops: List<cn.imartin.leaplite.data.OpLog> = emptyList()
+    val ops: List<cn.imartin.leaplite.data.OpLog> = emptyList(),
+    /** 全局二次确认弹窗（危险车控、清空数据共用） */
+    val confirmTitle: String? = null,
+    val confirmBody: String = "",
+    val confirmLabel: String = "确认执行",
+    val tireUnitKpa: Boolean = false,
+    val preferDynamicRange: Boolean = false,
+    val mapPreference: String = "auto",
+    val confirmRisky: Boolean = true,
+    val widgetConfirm: Boolean = true,
+    val appLockEnabled: Boolean = false,
+    val autoCheckUpdate: Boolean = false,
+    val updateChecking: Boolean = false,
+    val updateStatus: String? = null,
+    val latestRelease: UpdateChecker.ReleaseInfo? = null,
+    val updateDownloading: Boolean = false,
+    val updateProgress: Int = 0,
+    val updateHasApk: Boolean = false,
+    val recentErrors: List<String> = emptyList(),
+    val carAlias: String = "",
+    /** 行程加速采样 Boost 截止时刻（毫秒），0 表示未开启 */
+    val boostUntil: Long = 0L
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -91,13 +112,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             watching = repo.store.remindEnabled,
             scenes = repo.scenes(),
             quick = repo.store.quickActions.split(",").filter { it.isNotEmpty() },
-            prep = repo.prep(),
             history = repo.history(),
             ptcOn = repo.store.ptcOn,
             packKwh = repo.store.packKwh,
             priceYuan = repo.store.priceYuan,
             pollSec = repo.store.pollSec,
-            awayDelaySec = repo.store.awayDelaySec
+            awayDelaySec = repo.store.awayDelaySec,
+            tireUnitKpa = repo.store.tireUnitKpa,
+            preferDynamicRange = repo.store.preferDynamicRange,
+            mapPreference = repo.store.mapPreference,
+            confirmRisky = repo.store.confirmRisky,
+            widgetConfirm = repo.store.widgetConfirm,
+            appLockEnabled = repo.store.appLockEnabled,
+            autoCheckUpdate = repo.store.autoCheckUpdate,
+            recentErrors = parseRecentErrors(repo.store.recentErrors),
+            carAlias = repo.store.carAlias(repo.vin()),
+            boostUntil = repo.store.boostUntil
         )
     )
     val st = _st.asStateFlow()
@@ -126,64 +156,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _st.update { it.copy(msg = null, err = null) }
     }
 
-    // ---------- 定时备车 ----------
-
-    fun addPrep(hh: Int, mm: Int, days: Set<Int>, temp: Int, heat: Int) {
-        if (days.isEmpty()) {
-            fail("至少选一天")
-            return
-        }
-        val list = repo.prep().toMutableList()
-        list.add(
-            Prep(
-                id = System.currentTimeMillis().toString(),
-                hh = hh.coerceIn(0, 23),
-                mm = mm.coerceIn(0, 59),
-                days = days.sorted().joinToString(","),
-                temp = temp,
-                heat = heat,
-                enabled = true
-            )
-        )
-        commitPrep(list, "备车计划已保存")
-    }
-
-    fun deletePrep(id: String) {
-        commitPrep(repo.prep().filterNot { it.id == id }, "备车计划已删除")
-    }
-
-    fun togglePrep(id: String, on: Boolean) {
-        val list = repo.prep().map { if (it.id == id) it.copy(enabled = on) else it }
-        val p = list.firstOrNull { it.id == id }
-        commitPrep(
-            list,
-            when {
-                p == null -> if (on) "备车已开" else "备车已关"
-                on -> "备车已开 · ${Prep.time(p)}（${Prep.daysText(p.days)}）"
-                else -> "备车已关 · ${Prep.time(p)}"
-            }
-        )
-    }
-
-    fun runPrepNow(id: String) {
-        val p = repo.prep().firstOrNull { it.id == id } ?: return
-        act("正在备车") { repo.runPrep(p) }
-    }
-
-    private fun commitPrep(list: List<Prep>, msg: String?) {
-        repo.savePrep(list)
-        if (msg != null) op("setting", msg, 1)
-        PrepScheduler.reschedule(getApplication())
-        _st.update { it.copy(prep = list) }
-        if (msg != null) say(msg)
-    }
-
     private fun say(text: String) {
         _st.update { it.copy(msg = text, msgId = it.msgId + 1) }
     }
 
     private fun fail(text: String) {
+        recordError(text)
         _st.update { it.copy(err = text, msgId = it.msgId + 1) }
+    }
+
+    /** 最近 20 条错误摘要留本机，用于「复制诊断信息」排查；手机号与长串凭证自动打码。 */
+    private fun recordError(raw: String) {
+        val safe = raw
+            .replace(Regex("\\b1\\d{10}\\b"), "1**********")
+            .replace(Regex("[A-Za-z0-9_\\-]{32,}"), "[长串已隐藏]")
+            .replace("\n", " ")
+            .take(140)
+        val stamp = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date())
+        val next = (listOf("$stamp  $safe") + parseRecentErrors(repo.store.recentErrors)).take(20)
+        repo.store.recentErrors = next.joinToString("\n")
+        _st.update { it.copy(recentErrors = next) }
+    }
+
+    private fun parseRecentErrors(s: String): List<String> =
+        s.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.take(20)
+
+    // ---------- 通用二次确认弹窗 ----------
+
+    private var confirmRun: (() -> Unit)? = null
+
+    fun askConfirm(title: String, body: String, label: String = "确认执行", action: () -> Unit) {
+        confirmRun = action
+        _st.update { it.copy(confirmTitle = title, confirmBody = body, confirmLabel = label) }
+    }
+
+    fun confirmNow() {
+        val action = confirmRun
+        confirmRun = null
+        _st.update { it.copy(confirmTitle = null) }
+        action?.invoke()
+    }
+
+    fun cancelConfirm() {
+        confirmRun = null
+        _st.update { it.copy(confirmTitle = null) }
     }
 
     // ---------- 操作记录 ----------
@@ -288,7 +304,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 watching = repo.store.remindEnabled,
                 scenes = repo.scenes(),
                 quick = repo.store.quickActions.split(",").filter { q -> q.isNotEmpty() },
-                prep = repo.prep(),
                 sceneLogs = repo.sceneLogs(),
                 ops = Ledger.ops(getApplication(), repo.vin(), 60),
                 history = repo.history(),
@@ -431,11 +446,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun reportStateFailure(e: Throwable?) {
-        val message = e?.message ?: "读取失败"
+        val message = friendlyAuthMessage(e?.message ?: "读取失败")
         fail(message)
         op("read", "读取车况", 0, message)
     }
 
+    private fun friendlyAuthMessage(raw: String): String {
+        val low = raw.lowercase(java.util.Locale.CHINA)
+        val kicked = raw.contains("顶下线") || raw.contains("挤下线") || raw.contains("重新登录") ||
+            raw.contains("登录已失效") || raw.contains("登录已过期") || raw.contains("登录凭证失效") ||
+            (low.contains("token") && (low.contains("invalid") || low.contains("expire")))
+        return if (kicked && !raw.contains("副账号")) {
+            "$raw（若与官方 App 互相顶号，可在官方 App 把车共享给副账号后登录副账号）"
+        } else raw
+    }
     private fun isTransientStateError(e: Throwable?): Boolean {
         if (e == null) return false
         if (e is java.io.IOException) return true
@@ -537,6 +561,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 ledger = Ledger.months(getApplication(), repo.vin()),
                 ledgerYear = Ledger.year(getApplication(), repo.vin()),
+                ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
                 sessions = Ledger.sessions(getApplication(), repo.vin()),
                 consumptions = Ledger.consumptionDays(getApplication(), repo.vin())
             )
@@ -560,7 +585,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ledgerYear = Ledger.year(getApplication(), repo.vin()),
                 ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
                 sessions = Ledger.sessions(getApplication(), repo.vin()),
-                consumptions = Ledger.consumptionDays(getApplication(), repo.vin())
+                consumptions = Ledger.consumptionDays(getApplication(), repo.vin()),
+                carAlias = repo.store.carAlias(repo.vin())
             )
         }
         repo.cachedState()?.let { (cached, at) ->
@@ -644,6 +670,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 给界面用的轻提示（导入前读文件失败之类） */
     fun note(text: String) = say(text)
+
+    // ---------- 借鉴开源方案新增的轻驭能力：导航发车、一键备车、充电枪解锁、行程 Boost、车端计划 ----------
+
+    fun sendPoiToCar(spot: PoiSpot) {
+        act("导航已发到车") { repo.sendNavigation(spot) }
+    }
+
+    fun prepareNow(preset: PreparePreset) {
+        act("「${preset.name}」已下发") { repo.sendPrepareCar(preset) }
+    }
+
+    fun unlockCharger() {
+        act("已下发解锁充电枪") { repo.unlockCharger() }
+    }
+
+    /** 开启 30 分钟行程加速记录：后台值守按 20 秒读取云端缓存，不主动唤醒车辆。 */
+    fun boostTrips(minutes: Int = 30) {
+        val until = System.currentTimeMillis() + minutes * 60_000L
+        repo.store.boostUntil = until
+        _st.update { it.copy(boostUntil = until) }
+        say("已开启行程加速记录 ${minutes} 分钟：后台每 20 秒读一次云端缓存（不唤醒车辆）")
+        op("setting", "开启行程加速记录 ${minutes} 分钟", 1)
+        refresh(spinner = false)
+        cn.imartin.leaplite.svc.WatchService.start(getApplication())
+    }
+
+    fun stopBoost() {
+        repo.store.boostUntil = 0L
+        _st.update { it.copy(boostUntil = 0L) }
+        say("已停止行程加速记录，恢复常规轮询间隔")
+        op("setting", "停止行程加速记录", 1)
+    }
 
     fun sendSms(phone: String) {
         viewModelScope.launch {
@@ -751,8 +809,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.cmd(110, mapOf("value" to "lock"), "已上锁")
     }
 
-    fun unlock() = act("已解锁", { s -> s.locked == false }) {
-        repo.cmd(110, mapOf("value" to "unlock"), "已解锁")
+    fun unlock(force: Boolean = false) {
+        if (!force && repo.store.confirmRisky) {
+            askConfirm("解锁车门？", "车辆解锁后任何人都可以拉门进入，请确认车辆在你的视线范围内。", "确认解锁") { unlock(true) }
+            return
+        }
+        act("已解锁", { s -> s.locked == false }) {
+            repo.cmd(110, mapOf("value" to "unlock"), "已解锁")
+        }
     }
 
     /** 一次收尾：先锁车再关窗，串行下发，只有一条结果。 */
@@ -765,19 +829,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         "已上锁 · 车窗已全关"
     }
 
-    fun trunk(on: Boolean) =
+    fun trunk(on: Boolean, force: Boolean = false) {
+        if (on && !force && repo.store.confirmRisky) {
+            askConfirm("打开后备箱？", "后备箱即将开启，请确认车尾附近没有人和障碍物。", "确认打开") { trunk(true, true) }
+            return
+        }
         act(if (on) "后备箱已打开" else "后备箱已关闭", { s -> s.trunkOpen == on }) {
             repo.cmd(130, mapOf("value" to if (on) "true" else "false"), if (on) "后备箱已打开" else "后备箱已关闭")
         }
+    }
 
     fun findCar() = act("已鸣笛寻车") { repo.cmd(120, mapOf("value" to "true"), "已鸣笛寻车") }
 
-    fun windows(v: String) {
+    fun windows(v: String, force: Boolean = false) {
         val name = when (v) {
             "0" -> "车窗已全关"
             "2" -> "车窗已微开"
             "5" -> "车窗已半开"
             else -> "车窗已全开"
+        }
+        // 关窗是安全动作直接执行；开窗、微开和半开按防误触设置确认
+        if (v != "0" && !force && repo.store.confirmRisky) {
+            askConfirm("降下车窗？", "车窗打开后会改变车内防盗与防雨状态，确认现在执行「$name」？", "确认执行") { windows(v, true) }
+            return
         }
         act(name, { s -> if (v == "0") s.windowsOpen == 0 else s.windowsOpen > 0 }) {
             repo.cmd(230, mapOf("value" to v), name)
@@ -1147,5 +1221,214 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _st.update { it.copy(quick = cur) }
         say("第 ${index + 1} 个快捷按钮已换")
         op("setting", "首页快捷 ${index + 1} → $id", 1)
+    }
+
+    // ---------- 安全、偏好、数据管理与在线更新 ----------
+
+    fun setConfirmRisky(on: Boolean) {
+        repo.store.confirmRisky = on
+        _st.update { it.copy(confirmRisky = on) }
+        op("setting", if (on) "开启危险动作确认" else "关闭危险动作确认", 1)
+    }
+
+    fun setWidgetConfirm(on: Boolean) {
+        repo.store.widgetConfirm = on
+        _st.update { it.copy(widgetConfirm = on) }
+        op("setting", if (on) "开启小组件确认" else "关闭小组件确认", 1)
+    }
+
+    /** 返回 true 表示开关已生效；设备没有安全锁屏时提示先设置锁屏密码。 */
+    fun setAppLock(on: Boolean): Boolean {
+        if (on) {
+            val km = getApplication<Application>().getSystemService(android.app.KeyguardManager::class.java)
+            if (km == null || !km.isKeyguardSecure) {
+                fail("开启应用锁需要先在手机系统设置里设置锁屏密码、指纹或人脸")
+                return false
+            }
+        }
+        repo.store.appLockEnabled = on
+        _st.update { it.copy(appLockEnabled = on) }
+        say(if (on) "应用锁已开启，下次进入轻驭需验证锁屏" else "应用锁已关闭")
+        op("setting", if (on) "开启应用锁" else "关闭应用锁", 1)
+        return true
+    }
+
+    fun setTireUnitKpa(on: Boolean) {
+        repo.store.tireUnitKpa = on
+        _st.update { it.copy(tireUnitKpa = on) }
+        op("setting", "胎压单位 → " + if (on) "kPa" else "bar", 1)
+    }
+
+    fun setPreferDynamicRange(on: Boolean) {
+        repo.store.preferDynamicRange = on
+        _st.update { it.copy(preferDynamicRange = on) }
+        op("setting", "续航口径 → " + if (on) "动态优先" else "标准优先", 1)
+        refresh(spinner = false)
+    }
+
+    fun setMapPreference(pref: String) {
+        repo.store.mapPreference = pref
+        _st.update { it.copy(mapPreference = pref) }
+        op("setting", "地图偏好 → $pref", 1)
+    }
+
+    fun setAutoCheckUpdate(on: Boolean) {
+        repo.store.autoCheckUpdate = on
+        _st.update { it.copy(autoCheckUpdate = on) }
+        if (on) checkUpdate(manual = false)
+    }
+
+    fun silentCheckUpdateOnBoot() {
+        if (repo.store.autoCheckUpdate) checkUpdate(manual = false)
+    }
+
+    fun saveCarAlias(text: String) {
+        val vin = repo.vin() ?: return
+        repo.store.setCarAlias(vin, text)
+        val saved = repo.store.carAlias(vin)
+        _st.update { it.copy(carAlias = saved) }
+        say(if (saved.isEmpty()) "车辆备注已清除" else "车辆备注已保存")
+    }
+
+    fun resetSettingsDefaults() {
+        repo.store.resetPrefsToDefaults()
+        applyTheme(0, notify = false)
+        repo.store.quickActions = "find,trunk,window,remind"
+        _st.update {
+            it.copy(
+                themeMode = 0,
+                packKwh = repo.store.packKwh,
+                priceYuan = repo.store.priceYuan,
+                quick = listOf("find", "trunk", "window", "remind"),
+                tireUnitKpa = false,
+                preferDynamicRange = false,
+                mapPreference = "auto",
+                confirmRisky = true,
+                widgetConfirm = true,
+                appLockEnabled = false,
+                autoCheckUpdate = false
+            )
+        }
+        cn.imartin.leaplite.svc.WidgetUpdate.push(getApplication())
+        op("setting", "恢复默认设置（保留登录和账本）", 1)
+        say("已恢复默认设置，登录、密码和账本未动")
+        refresh(spinner = false)
+    }
+
+    fun clearLedgerData() {
+        Ledger.clearLedger(getApplication(), repo.vin())
+        reloadLedger()
+        op("setting", "清空本车账本快照与充电采样", 1)
+        say("本车账本已清空，登录与操作记录保留")
+    }
+
+    fun clearOpsWithNotice() {
+        clearOps()
+        op("setting", "清空操作记录", 1)
+    }
+
+    fun checkUpdate(manual: Boolean = true) {
+        val cur = _st.value
+        if (cur.updateChecking || cur.updateDownloading) return
+        _st.update { it.copy(updateChecking = true, updateStatus = if (manual) "正在连接 GitHub…" else it.updateStatus) }
+        viewModelScope.launch {
+            try {
+                val info = UpdateChecker.checkLatest()
+                val (localV, _) = UpdateChecker.currentVersion(getApplication())
+                if (UpdateChecker.isNewer(info.versionName, localV)) {
+                    _st.update {
+                        it.copy(
+                            updateChecking = false,
+                            latestRelease = info,
+                            updateStatus = "发现新版本 ${info.versionName}（当前 $localV）",
+                            updateHasApk = UpdateChecker.hasLocalApk(getApplication(), info.versionName)
+                        )
+                    }
+                    if (manual) note("发现新版本 ${info.versionName}，可点「下载更新」")
+                } else {
+                    _st.update {
+                        it.copy(
+                            updateChecking = false,
+                            latestRelease = null,
+                            updateHasApk = false,
+                            updateStatus = "当前已是最新版本（$localV）"
+                        )
+                    }
+                    if (manual) note("当前已是最新版本（$localV）")
+                }
+            } catch (e: Exception) {
+                val msg = e.message ?: "检查更新失败，请检查网络"
+                _st.update { it.copy(updateChecking = false, updateStatus = msg) }
+                if (manual) fail(msg)
+            }
+        }
+    }
+
+    fun downloadOrInstallUpdate() {
+        val info = _st.value.latestRelease ?: return
+        val ctx = getApplication<Application>()
+        if (_st.value.updateDownloading) return
+
+        fun tryInstall(): Boolean {
+            val file = UpdateChecker.localApkFile(ctx, info.versionName)
+            return runCatching { UpdateChecker.install(ctx, file) }.getOrElse { e ->
+                fail("无法打开安装器：" + (e.message ?: "未知错误"))
+                false
+            }
+        }
+
+        if (_st.value.updateHasApk || UpdateChecker.hasLocalApk(ctx, info.versionName)) {
+            _st.update { it.copy(updateHasApk = true) }
+            val started = tryInstall()
+            say(if (started) "已调起系统安装器" else "请先在系统页面允许「安装未知来源应用」，再回来点一次安装")
+            return
+        }
+
+        _st.update { it.copy(updateDownloading = true, updateProgress = 0, updateStatus = "正在下载 ${info.versionName}…") }
+        viewModelScope.launch {
+            try {
+                UpdateChecker.download(ctx, info) { pct ->
+                    _st.update { s -> if (s.updateDownloading) s.copy(updateProgress = pct) else s }
+                }
+                _st.update { it.copy(updateDownloading = false, updateHasApk = true, updateProgress = 100, updateStatus = "安装包已下载完成") }
+                val started = tryInstall()
+                say(if (started) "下载完成，请在安装器里确认安装" else "下载完成。请先允许「安装未知来源应用」，再回来点「安装已下载包」")
+            } catch (e: Exception) {
+                val msg = "下载失败：" + (e.message ?: "网络中断") + "（可改用浏览器下载）"
+                _st.update { it.copy(updateDownloading = false, updateStatus = msg) }
+                fail(msg)
+            }
+        }
+    }
+
+    fun openReleasePage(url: String? = null) {
+        val target = url ?: _st.value.latestRelease?.pageUrl ?: UpdateChecker.RELEASES_PAGE
+        if (!UpdateChecker.openUrl(getApplication(), target)) {
+            note("手机里没有能打开网页的浏览器")
+        }
+    }
+
+    fun openUrl(url: String) {
+        if (!UpdateChecker.openUrl(getApplication(), url)) note("手机里没有能打开网页的浏览器")
+    }
+
+    /** 供「复制诊断信息」：不含手机号、token 和完整 VIN。 */
+    fun diagnosticText(): String {
+        val ctx = getApplication<Application>()
+        val (vn, vc) = UpdateChecker.currentVersion(ctx)
+        val v = _st.value.vehicles.firstOrNull { it.vin == repo.vin() }
+        val car = cn.imartin.leaplite.data.CarModel.of(v).code
+        val recent = _st.value.recentErrors.take(5)
+        return buildString {
+            appendLine("轻驭 v$vn (code $vc) · 构建 ${cn.imartin.leaplite.BuildConfig.BUILD_TIME}")
+            appendLine("设备：${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})")
+            appendLine("车型：$car · 登录态：${if (repo.loggedIn()) "已登录" else "未登录"}")
+            if (recent.isNotEmpty()) {
+                appendLine("最近错误：")
+                recent.forEach { appendLine("  $it") }
+            } else {
+                appendLine("最近错误：本次会话暂无记录")
+            }
+        }
     }
 }

@@ -1,5 +1,13 @@
 package cn.imartin.leaplite.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,10 +28,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -124,74 +136,133 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
     val week = Sample.within(st.history, 7, now)
     val series = Sample.dailySoc(week, 7, now)
     Screen(onRefresh = { vm.refresh(report = true) }, refreshing = st.loading) {
-        // 头部：车标 + 车型/状态，右侧铃铛
+        // 头部：车标 + 车型/状态，右侧定位；底部一条发丝线做分区
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            VIcon(R.drawable.ic_tab_car, 29, D.accent)
+            VIcon(R.drawable.ic_tab_car, 26, D.accent)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        model,
-                        style = T.h1.copy(
-                            fontSize = 18.sp,
-                            lineHeight = 23.sp,
-                            letterSpacing = (-0.2).sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = D.ink
-                    )
-                }
-                Spacer(Modifier.height(3.dp))
+                Text(
+                    model,
+                    style = T.h1.copy(
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        letterSpacing = (-0.3).sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = D.ink
+                )
+                Spacer(Modifier.height(4.dp))
                 Text(
                     buildString {
+                        val ct = s?.collectTime ?: 0L
+                        val carCached = ct > 0L && now - ct > 15 * 60_000L
                         append(if (locked) "已锁车" else "未锁车")
-                        if (st.updatedAt > 0) append(" · 更新 ${hhmm(st.updatedAt)}")
+                        if (carCached) append(" · 车况为 ${hhmm(ct)} 缓存")
+                        else if (st.updatedAt > 0) append(" · 更新 ${hhmm(st.updatedAt)}")
                     },
-                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp, letterSpacing = 0.1.sp),
-                    color = if (stale) D.warn else D.ink3
+                    style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.1.sp),
+                    color = if (stale || ((s?.collectTime ?: 0L) > 0L && now - s!!.collectTime > 15 * 60_000L)) D.warn else D.ink3
                 )
             }
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(D.card).pressable { go("location") },
+                Modifier
+                    .size(36.dp)
+                    .shadow(
+                        8.dp,
+                        CircleShape,
+                        clip = false,
+                        ambientColor = D.softShade,
+                        spotColor = D.softShade
+                    )
+                    .clip(CircleShape)
+                    .background(D.cardHi)
+                    .pressable { go("location") },
                 contentAlignment = Alignment.Center
-            ) { VIcon(R.drawable.ic_v_pin, 19, D.ink2) }
+            ) { VIcon(R.drawable.ic_v_pin, 18, D.ink2) }
         }
-        Gap(10)
+        Box(
+            Modifier
+                .padding(top = 12.dp)
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(D.line.copy(alpha = 0.55f))
+        )
+        Gap(12)
 
-        // 电量与续航（浅色卡：环 + 三指标 + 车线稿）
-        VCard(pad = 14) {
+        // 电量与续航（柔光卡：细环 + 三指标 + 车线稿带柔光）
+        SoftCard(pad = 18) {
             HomeTitle("电量与续航")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(
                     ratio = ((s?.soc ?: 0.0) / 100.0).toFloat(),
-                    size = 84,
-                    stroke = 7,
+                    size = 88,
+                    stroke = 6,
                     color = D.accent,
-                    track = D.line
+                    track = D.line.copy(alpha = 0.75f)
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(verticalAlignment = Alignment.Bottom) {
-                            Text(n0(s?.soc), style = T.display.copy(fontSize = 23.sp, lineHeight = 27.sp, letterSpacing = (-1.1).sp), color = D.ink)
-                            Text("%", style = T.capM.copy(fontSize = 11.sp), color = D.ink3, modifier = Modifier.padding(bottom = 4.dp))
+                            Text(
+                                n0(s?.soc),
+                                style = T.display.copy(
+                                    fontSize = 30.sp,
+                                    lineHeight = 34.sp,
+                                    letterSpacing = (-1.6).sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = D.ink
+                            )
+                            Text("%", style = T.capM.copy(fontSize = 11.sp), color = D.ink3, modifier = Modifier.padding(bottom = 6.dp))
                         }
-                        Text("剩余电量", style = T.micro.copy(fontSize = 9.5.sp, lineHeight = 13.sp, letterSpacing = 0.4.sp), color = D.ink3)
+                        Text("剩余电量", style = T.micro.copy(fontSize = 9.5.sp, lineHeight = 12.sp, letterSpacing = 0.2.sp), color = D.ink3)
                     }
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    HeroStat(R.drawable.ic_v_pin, n0(s?.range), "km", "表显续航")
+                    run {
+                        val hasFuel = cn.imartin.leaplite.data.CarModel.hasFuel(s)
+                        var totalOn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                        val showTotal = hasFuel && totalOn
+                        HeroStat(
+                            R.drawable.ic_v_pin,
+                            n0(if (showTotal) (s?.totalRange ?: s?.range) else s?.range),
+                            "km",
+                            when {
+                                !hasFuel -> "表显续航"
+                                showTotal -> "油电合计"
+                                else -> "纯电续航"
+                            },
+                            loading = s == null,
+                            onClick = if (hasFuel) ({ totalOn = !totalOn }) else null
+                        )
+                    }
                     HeroDivider()
-                    HeroStat(R.drawable.ic_tab_car, kmGrouped(s?.odometer), "km", "总里程")
+                    HeroStat(R.drawable.ic_tab_car, kmGrouped(s?.odometer), "km", "总里程", loading = s == null)
                     HeroDivider()
-                    HeroStat(R.drawable.ic_v_gauge, n0(s?.speed), "km/h", "当前车速")
+                    HeroStat(R.drawable.ic_v_gauge, n0(s?.speed), "km/h", "当前车速", loading = s == null)
                 }
                 Spacer(Modifier.width(6.dp))
-                Image(
-                    painter = painterResource(R.drawable.car_side),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.width(98.dp).height(58.dp)
-                )
+                // 车侧线稿：底下垫一层柔光，让 2D 图不再像"贴上去的"
+                Box(Modifier.width(86.dp).height(52.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .width(70.dp)
+                            .height(26.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(D.glow, D.glow2),
+                                    radius = 160f
+                                )
+                            )
+                    )
+                    Image(
+                        painter = painterResource(R.drawable.car_side),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.width(86.dp).height(52.dp)
+                    )
+                }
             }
         }
         Gap(9)
@@ -201,14 +272,16 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         // 也不能在普通测量里把同一个 Measurable 测两次（会抛 IllegalStateException）。
         // 这里用固定行高 + fillMaxHeight：每个子项只被测量一次，不触发上述两类限制。
         Row(
-            Modifier.fillMaxWidth().height(172.dp),
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            Modifier.fillMaxWidth().height(176.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             TireCard(
                 s?.tires ?: emptyList(),
-                modifier = Modifier.weight(1f).fillMaxHeight()
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                unitKpa = st.tireUnitKpa,
+                alarm = s?.tireAlarm == true
             )
-            VCard(pad = 12, modifier = Modifier.weight(1f).fillMaxHeight()) {
+            SoftCard(pad = 14, modifier = Modifier.weight(1f).fillMaxHeight()) {
                 CardHead("车况速览", "查看更多 ›", onClick = { go("records") }, big = true)
                 MiniGrid(
                     listOf(
@@ -265,10 +338,9 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         // 两个大动作：卡内顶部状态 + 底部独立按钮
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             HomeActionCard(
-                title = "上锁",
-                sub = if (locked) "当前已锁" else "当前未锁",
+                title = "车锁",
+                sub = if (locked) "已锁车" else "未锁车",
                 icon = if (locked) R.drawable.ic_v_lock else R.drawable.ic_v_unlock,
-                primary = true,
                 btnText = if (locked) "解锁" else "上锁",
                 btnIcon = if (locked) R.drawable.ic_v_unlock else R.drawable.ic_v_lock,
                 modifier = Modifier.weight(1f)
@@ -277,7 +349,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 title = if (s?.acOn == true) "空调 ${n0(s.acTemp)}°" else "空调",
                 sub = if (s?.acOn == true) "${modeName(s.acMode)} · 风量 ${s.fan ?: 0}" else "已关",
                 icon = R.drawable.ic_v_wind,
-                btnText = "开启空调",
+                btnText = if (s?.acOn == true) "调节空调" else "去开空调",
                 modifier = Modifier.weight(1f)
             ) { go("climate") }
         }
@@ -296,7 +368,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             .filter { it in supportedQuickIds }
             .take(4)
         if (quick.isNotEmpty()) {
-            VCard(pad = 14) {
+            SoftCard(pad = 18) {
                 HomeTitle("快捷操作")
                 Row(
                     Modifier.fillMaxWidth(),
@@ -313,10 +385,10 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 }
             }
         }
-        Gap(9)
+        Gap(10)
 
         // 近 7 天电量趋势
-        VCard(pad = 14) {
+        SoftCard(pad = 18) {
             HomeTitle("近 7 天电量趋势", "查看更多 ›") { go("records") }
             if (series.size < 2) {
                 Text(
@@ -329,11 +401,11 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 XRow(series.map { it.first })
             }
         }
-        Gap(9)
+        Gap(10)
 
         // 车窗与遮阳帘
         val winOpen = s?.windowsOpen ?: 0
-        VCard(pad = 14) {
+        SoftCard(pad = 18) {
             HomeTitle("车窗与遮阳帘")
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -352,7 +424,8 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                         .weight(1f)
                         .height(36.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(D.bg)
+                        .background(D.trackBg)
+                        .border(1.dp, D.line.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -415,30 +488,44 @@ private fun HeroDivider() {
 }
 
 @Composable
-private fun HeroStat(icon: Int, value: String, unit: String, label: String) {
+private fun HeroStat(
+    icon: Int,
+    value: String,
+    unit: String,
+    label: String,
+    loading: Boolean = false,
+    onClick: (() -> Unit)? = null
+) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.pressable { onClick() } else Modifier)
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(22.dp).clip(RoundedCornerShape(8.dp)).background(D.accentSoft),
+            Modifier.size(24.dp).clip(RoundedCornerShape(9.dp)).background(D.accentSoft),
             contentAlignment = Alignment.Center
-        ) { VIcon(icon, 14, D.accent) }
-        Spacer(Modifier.width(8.dp))
+        ) { VIcon(icon, 15, D.accent) }
+        Spacer(Modifier.width(9.dp))
         Column {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    value,
-                    style = T.num.copy(fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = (-0.5).sp),
-                    color = D.ink,
-                    maxLines = 1
-                )
-                Text(
-                    unit,
-                    style = T.micro.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
-                    color = D.ink3,
-                    modifier = Modifier.padding(start = 3.dp, bottom = 2.dp)
-                )
+            if (loading) {
+                ShimmerBar(width = 52, height = 15)
+            } else {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        value,
+                        style = T.num.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.6).sp),
+                        color = D.ink,
+                        maxLines = 1
+                    )
+                    Text(
+                        unit,
+                        style = T.micro.copy(fontSize = 9.sp, lineHeight = 12.sp),
+                        color = D.ink3,
+                        modifier = Modifier.padding(start = 3.dp, bottom = 3.dp)
+                    )
+                }
             }
             Text(
                 label,
@@ -451,18 +538,45 @@ private fun HeroStat(icon: Int, value: String, unit: String, label: String) {
     }
 }
 
+/** 加载骨架：一段会缓慢扫光的浅色长条，替代"直接跳出数字"。 */
+@Composable
+private fun ShimmerBar(width: Int = 52, height: Int = 15) {
+    val tr = rememberInfiniteTransition(label = "skeleton")
+    val shift by tr.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "skeletonShift"
+    )
+    Box(
+        Modifier
+            .size(width.dp, height.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(D.trackBg, D.line.copy(alpha = 0.9f), D.trackBg),
+                    start = Offset(shift * 120f - 60f, 0f),
+                    end = Offset(shift * 120f + 20f, 40f)
+                )
+            )
+    )
+}
+
 /** 首页卡片标题：16sp 半粗，右侧可放“查看更多 ›”。 */
 @Composable
 private fun HomeTitle(text: String, trailing: String? = null, onTrailing: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 9.dp),
+        Modifier.fillMaxWidth().padding(bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text,
             style = T.h2.copy(
                 fontSize = 16.sp,
-                lineHeight = 21.sp,
+                lineHeight = 22.sp,
                 letterSpacing = (-0.2).sp,
                 fontWeight = FontWeight.SemiBold
             ),
@@ -471,11 +585,10 @@ private fun HomeTitle(text: String, trailing: String? = null, onTrailing: (() ->
             modifier = Modifier.weight(1f)
         )
         if (trailing != null) {
-            Spacer(Modifier.width(6.dp))
-            // 同 CardHead：尾部用普通 Text 包裹内容宽度，避免 FitText 填满剩余空间把标题压没。
+            Spacer(Modifier.width(8.dp))
             Text(
                 trailing,
-                style = T.cap.copy(fontSize = 12.5.sp, lineHeight = 17.sp),
+                style = T.capM.copy(fontSize = 11.5.sp, lineHeight = 17.sp),
                 color = D.ink3,
                 maxLines = 1,
                 modifier = if (onTrailing != null) Modifier.pressable { onTrailing() } else Modifier
@@ -502,18 +615,19 @@ private fun QuickLineItem(
     ) {
         Box(
             Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(D.accentSoft),
+                .size(40.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.verticalGradient(listOf(D.cardHi, D.accentSoft)))
+                .border(1.dp, D.accent.copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center
         ) {
-            VIcon(icon, 19, D.accent)
+            VIcon(icon, 20, D.accent)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(7.dp))
         Text(
             label,
             style = T.capM.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
-            color = D.ink,
+            color = D.ink2,
             maxLines = 1
         )
     }
@@ -524,53 +638,55 @@ private fun HomeActionCard(
     title: String,
     sub: String,
     icon: Int,
-    primary: Boolean = false,
     btnText: String,
     btnIcon: Int = icon,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    VCard(pad = 13, modifier = modifier) {
-        // 标题与状态同一行：图标 + 加粗标题 + 灰色“· 状态”
+    SoftCard(pad = 16, modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            VIcon(icon, 21, D.accent)
-            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.size(28.dp).clip(RoundedCornerShape(10.dp)).background(D.accentSoft),
+                contentAlignment = Alignment.Center
+            ) { VIcon(icon, 17, D.accent) }
+            Spacer(Modifier.width(9.dp))
             Text(
                 title,
-                style = T.h2.copy(
-                    fontSize = 16.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
+                style = T.h2.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
                 color = D.ink,
                 maxLines = 1
             )
-            Text(
-                " · $sub",
-                style = T.cap.copy(fontSize = 12.sp, lineHeight = 18.sp),
-                color = D.ink3,
-                maxLines = 1
-            )
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            sub,
+            style = T.cap.copy(fontSize = 11.sp, lineHeight = 15.sp),
+            color = D.ink3,
+            maxLines = 1
+        )
         Spacer(Modifier.height(13.dp))
-        // 主操作实心松石青；次操作浅青底
+        // 按钮保持浅色：极淡渐变底 + 细描边 + 墨绿字，状态切换时淡入淡出
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(42.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(if (primary) D.accent else D.accentSoft)
+                .clip(RoundedCornerShape(50))
+                .background(Brush.verticalGradient(listOf(D.cardHi, D.accentSoft)))
+                .border(1.dp, D.accent.copy(alpha = 0.22f), RoundedCornerShape(50))
                 .pressable { onClick() },
             contentAlignment = Alignment.Center
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                VIcon(btnIcon, 16, if (primary) D.onAccent else D.accent)
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    btnText,
-                    style = T.capM.copy(fontSize = 14.sp, lineHeight = 18.sp),
-                    color = if (primary) D.onAccent else D.accent
-                )
+            Crossfade(targetState = btnText, label = "actionBtn") { shown ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    VIcon(btnIcon, 15, D.accent)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        shown,
+                        style = T.capM.copy(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.3.sp),
+                        color = D.accent,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -609,13 +725,11 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
     val s = st.state
     val cur = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
     val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(cur, s)
-    val hasRearSeatStatus = capabilities.showRearClimate || capabilities.thirdRow
-    val seatRoute = if (hasRearSeatStatus) "comfort" else "climate"
     Screen {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "更多",
+                    "我的",
                     style = T.h1.copy(
                         fontSize = 18.sp,
                         lineHeight = 23.sp,
@@ -640,11 +754,11 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         Gap(9)
 
         // 车辆卡：车图 + 两条状态标签
-        VCard(pad = 14) {
+        VCard(pad = 16) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     FitText(
-                        if (s?.locked == true) "车辆在库 · 已锁车" else "车辆未锁 · 注意安全",
+                        showPlate(cur) ?: modelOf(cur),
                         style = T.capM.copy(fontSize = 14.sp, lineHeight = 19.sp),
                         color = D.ink,
                         modifier = Modifier.fillMaxWidth(),
@@ -652,7 +766,7 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                     )
                     Spacer(Modifier.height(4.dp))
                     FitText(
-                        "${modelOf(cur)} · 总里程 ${n0(s?.odometer)} km",
+                        (if (showPlate(cur) != null) "${modelOf(cur)} · " else "") + "总里程 ${n0(s?.odometer)} km",
                         style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp, letterSpacing = 0.1.sp),
                         color = D.ink3,
                         modifier = Modifier.fillMaxWidth(),
@@ -682,86 +796,75 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         }
         Gap(9)
 
-        // 2×3 图标网格
+        // 2×3 图标网格：前排座椅已并入空调页，去掉名不副实的「座椅控制」格，换成两个设置入口
         TileGrid(
             listOf(
-                Triple(
-                    R.drawable.ic_v_seat,
-                    "座椅控制",
-                    if (hasRearSeatStatus) "后排与前排状态" else "加热通风控制"
-                ) to seatRoute,
                 Triple(R.drawable.ic_v_shield, "安全", "监控·照片") to "safety",
                 Triple(R.drawable.ic_v_bell, "离车提醒", "门锁车窗") to "remind",
                 Triple(R.drawable.ic_v_clock, "自动化", "定时备车") to "automate",
-                Triple(R.drawable.ic_v_chart, "数据自检", "${s?.raw?.size ?: 0} 项数据") to "diag",
-                Triple(R.drawable.ic_v_gear, "设置", "密码外观") to "settings"
-            ),
-            hotIndex = 2
+                Triple(R.drawable.ic_v_wave, "录像矫正", "鱼眼去畸变") to "dvr",
+                Triple(R.drawable.ic_v_gear, "账号与车控", "密码·防误触") to "settings",
+                Triple(R.drawable.ic_v_sun, "应用与数据", "外观·更新·备份") to "app_settings"
+            )
         ) { go(it) }
 
         Gap(9)
-        // 操作记录单独一页，入口放这儿：硬塞进网格会变成第七格，2×3 的排布就散了
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(D.r))
-                .background(D.card)
-                .border(1.dp, D.line, RoundedCornerShape(D.r))
-                .pressable { go("ops") }
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
+        VCard(pad = 16) {
+            Row(
                 Modifier
-                    .size(34.dp)
+                    .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(D.accentSoft),
-                contentAlignment = Alignment.Center
-            ) { VIcon(R.drawable.ic_v_msg, 18, D.accent) }
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text("操作记录", style = T.capM.copy(fontSize = 14.sp), color = D.ink)
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    if (st.ops.isEmpty()) "车控、刷新、改设置都留一条底"
-                    else "最近 ${st.ops.size} 条 · 可查成败与原因",
-                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
-                    color = D.ink3
-                )
+                    .pressable { go("ops") }
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(D.accentSoft),
+                    contentAlignment = Alignment.Center
+                ) { VIcon(R.drawable.ic_v_msg, 18, D.accent) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("操作记录", style = T.capM.copy(fontSize = 14.sp), color = D.ink)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (st.ops.isEmpty()) "车控与设置留痕" else "最近 ${st.ops.size} 条 · 可查成败",
+                        style = T.cap.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+                        color = D.ink3
+                    )
+                }
+                Text("›", style = T.capM.copy(fontSize = 18.sp), color = D.ink3)
             }
-            Text("›", style = T.capM.copy(fontSize = 18.sp), color = D.ink3)
-        }
-
-        Gap(9)
-        // 位置页此前没有任何入口；车辆概况和地图入口统一放这里，避免和首页/统计重复堆数据卡。
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(D.r))
-                .background(D.card)
-                .border(1.dp, D.line, RoundedCornerShape(D.r))
-                .pressable { go("location") }
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
+            Box(Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(D.line))
+            Row(
                 Modifier
-                    .size(34.dp)
+                    .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(D.accentSoft),
-                contentAlignment = Alignment.Center
-            ) { VIcon(R.drawable.ic_v_pin, 18, D.accent) }
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text("车辆位置", style = T.capM.copy(fontSize = 14.sp), color = D.ink)
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    if (s?.lat != null && s.lon != null) "查看地图坐标与车辆概况" else "暂无坐标，可先刷新车况",
-                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
-                    color = D.ink3
-                )
+                    .pressable { go("location") }
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(D.accentSoft),
+                    contentAlignment = Alignment.Center
+                ) { VIcon(R.drawable.ic_v_pin, 18, D.accent) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("车辆位置", style = T.capM.copy(fontSize = 14.sp), color = D.ink)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (s?.lat != null && s.lon != null) "坐标、地图与停车标记" else "暂无坐标，可先刷新车况",
+                        style = T.cap.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+                        color = D.ink3
+                    )
+                }
+                Text("›", style = T.capM.copy(fontSize = 18.sp), color = D.ink3)
             }
-            Text("›", style = T.capM.copy(fontSize = 18.sp), color = D.ink3)
         }
 
         Gap(9)
@@ -788,27 +891,20 @@ private fun Badge(text: String, on: Boolean) {
 @Composable
 private fun TileGrid(
     items: List<Pair<Triple<Int, String, String>, String>>,
-    hotIndex: Int = -1,
     onPick: (String) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (spec, route) ->
-                    val idx = items.indexOfFirst { it.second == route }
                     val (icon, title, sub) = spec
-                    val hot = idx == hotIndex
                     Column(
                         Modifier
                             .weight(1f)
-                            .height(102.dp)
-                            .clip(RoundedCornerShape(D.r))
-                            .background(if (hot) D.accentSoft else D.card)
-                            .border(
-                                1.dp,
-                                if (hot) D.accent.copy(alpha = 0.28f) else D.line,
-                                RoundedCornerShape(D.r)
-                            )
+                            .height(104.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(D.card)
+                            .border(1.dp, D.line.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
                             .pressable { onPick(route) }
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.SpaceBetween
@@ -816,28 +912,21 @@ private fun TileGrid(
                         Box(
                             Modifier
                                 .size(32.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(
-                                    if (hot) D.accent.copy(alpha = 0.14f)
-                                    else D.accentSoft
-                                ),
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(D.accentSoft),
                             contentAlignment = Alignment.Center
                         ) { VIcon(icon, 17, D.accent) }
                         Column {
                             Text(
                                 title,
-                                style = T.capM.copy(
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
+                                style = T.capM.copy(fontSize = 13.sp, lineHeight = 18.sp),
                                 color = D.ink,
                                 maxLines = 1
                             )
-                            Spacer(Modifier.height(3.dp))
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 sub,
-                                style = T.micro.copy(fontSize = 10.sp, lineHeight = 13.sp),
+                                style = T.cap.copy(fontSize = 10.sp, lineHeight = 14.sp),
                                 color = D.ink3,
                                 maxLines = 1
                             )
@@ -851,46 +940,110 @@ private fun TileGrid(
 }
 
 @Composable
-fun LocationScreen(st: Ui, s: CarState?, onOpenMap: () -> Unit) {
-    Screen {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            VIcon(R.drawable.ic_v_home, 20, D.accent)
-            Spacer(Modifier.width(9.dp))
-            // 标题已经在顶部返回条上写着，这里只补一句说明，不重复第二遍"位置"
-            Text(
-                "坐标来自车端上报 · GCJ-02，与高德、腾讯底图一致",
-                style = T.cap.copy(fontSize = 12.sp),
-                color = D.ink2
-            )
+fun LocationScreen(st: Ui, s: CarState?, vm: MainViewModel, onOpenCoord: (Double, Double) -> Unit) {
+    val vin = vm.repo.vin()
+    var parkTick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+    @Suppress("UNUSED_VARIABLE") val tick = parkTick
+    val spot = vm.repo.store.parkSpot(vin)
+
+    fun saveCurrentAsPark() {
+        val lat = s?.lat
+        val lon = s?.lon
+        if (lat == null || lon == null) {
+            vm.note("车还没上报坐标，先下拉刷新一次车况")
+            return
         }
-        Gap(9)
-        VCard(pad = 14) {
-            Text("车辆坐标", style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.3.sp), color = D.ink3)
-            Gap(7)
+        vm.repo.store.setParkSpot(vin, lat, lon)
+        parkTick++
+        vm.note("已保存停车位置，可一键导航回这里")
+    }
+
+    @Composable
+    fun SoftBtn(text: String, primary: Boolean = false, onClick: () -> Unit) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (primary) D.accentSoft else D.card)
+                .border(1.dp, if (primary) Color.Transparent else D.line, RoundedCornerShape(14.dp))
+                .pressable { onClick() }
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text, style = T.capM.copy(fontSize = 13.sp), color = if (primary) D.accent else D.ink)
+        }
+    }
+
+    Screen(onRefresh = { vm.refresh(report = true) }, refreshing = st.loading) {
+        VCard(pad = 16) {
+            CardHead(
+                "当前车辆坐标",
+                if (s?.collectTime ?: 0L > 0L) "采集于 ${hhmm(s?.collectTime ?: 0L)}" else null,
+                icon = R.drawable.ic_v_pin,
+                note = "GCJ-02 坐标系，与高德、腾讯底图一致"
+            )
+            Spacer(Modifier.height(4.dp))
             Text(
                 if (s?.lat == null || s.lon == null) "暂未上报"
                 else String.format(Locale.CHINA, "%.6f, %.6f", s.lat, s.lon),
                 style = T.num.copy(fontSize = 20.sp),
                 color = D.ink
             )
-            Gap(13)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(D.accent)
-                    .pressable { onOpenMap() }
-                    .padding(vertical = 13.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                VIcon(R.drawable.ic_v_home, 16, D.onAccent)
-                Spacer(Modifier.width(8.dp))
-                Text("在地图打开", style = T.capM.copy(fontSize = 13.sp), color = D.onAccent)
+            Spacer(Modifier.height(13.dp))
+            SoftBtn("在地图打开当前位置", primary = true) {
+                if (s?.lat != null && s.lon != null) onOpenCoord(s.lat, s.lon)
+                else vm.note("车还没上报坐标，先下拉刷新一次车况")
             }
         }
         Gap(9)
-        VCard(pad = 14) {
+        NavToCarSection(s, vm)
+        Gap(9)
+        VCard(pad = 16) {
+            CardHead(
+                "停车位置标记",
+                if (spot != null) "已保存" else "未保存",
+                icon = R.drawable.ic_v_park,
+                note = "记下当前车位坐标，之后不随车辆移动"
+            )
+            Spacer(Modifier.height(6.dp))
+            if (spot == null) {
+                Text(
+                    "还未标记停车位置。",
+                    style = T.cap.copy(fontSize = 12.sp, lineHeight = 18.sp),
+                    color = D.ink3
+                )
+                Spacer(Modifier.height(12.dp))
+                SoftBtn("把当前位置存为停车点", primary = true) { saveCurrentAsPark() }
+            } else {
+                Text(
+                    String.format(Locale.CHINA, "%.6f, %.6f", spot.first, spot.second),
+                    style = T.num.copy(fontSize = 17.sp),
+                    color = D.ink
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "标记于 ${hhmm(spot.third)}",
+                    style = T.cap.copy(fontSize = 12.sp),
+                    color = D.ink3
+                )
+                Spacer(Modifier.height(12.dp))
+                SoftBtn("导航回停车点", primary = true) { onOpenCoord(spot.first, spot.second) }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { SoftBtn("更新为当前位置") { saveCurrentAsPark() } }
+                    Box(Modifier.weight(1f)) {
+                        SoftBtn("清除") {
+                            vm.askConfirm("清除停车位置", "清除后需要重新标记才能导航回该停车点。", label = "清除") {
+                                vm.repo.store.clearParkSpot(vin)
+                                parkTick++
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Gap(9)
+        VCard(pad = 16) {
             CardHead("车辆概况", big = true)
             VRow("车牌", R.drawable.ic_v_lock, first = true) {
                 Text(st.vehicles.firstOrNull()?.plate?.ifEmpty { "未设置" } ?: "未设置", style = T.cap, color = D.ink2)

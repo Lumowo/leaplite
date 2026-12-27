@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="climate"
+        android:enabled="true"
+        android:icon="@drawable/ic_tab_climate"
+        android:shortcutShortLabel="@string/shortcut_climate"
+        android:shortcutLongLabel="@string/shortcut_climate">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="cn.imartin.leaplite"
+            android:targetClass="cn.imartin.leaplite.MainActivity">
+            <extra android:name="route" android:value="climate" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="energy"
+        android:enabled="true"
+        android:icon="@drawable/ic_tab_energy"
+        android:shortcutShortLabel="@string/shortcut_energy"
+        android:shortcutLongLabel="@string/shortcut_energy">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="cn.imartin.leaplite"
+            android:targetClass="cn.imartin.leaplite.MainActivity">
+            <extra android:name="route" android:value="energy" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="location"
+        android:enabled="true"
+        android:icon="@drawable/ic_v_pin"
+        android:shortcutShortLabel="@string/shortcut_location"
+        android:shortcutLongLabel="@string/shortcut_location">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="cn.imartin.leaplite"
+            android:targetClass="cn.imartin.leaplite.MainActivity">
+            <extra android:name="route" android:value="location" />
+        </intent>
+    </shortcut>
+</shortcuts>
