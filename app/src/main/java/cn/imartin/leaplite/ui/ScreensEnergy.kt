@@ -269,6 +269,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         }
         Gap(8)
 
+        Section("电池")
         // 电池状态（预热 / 加热功率 / 快慢充都是车端真实数据）
         VCard(pad = 12) {
             CardHead(
@@ -340,6 +341,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         }
         Gap(8)
 
+        Section("充电记录")
         // 充电历史：本机记录合并出来的每次充电（电量连续上升算一次）
         VCard(pad = 12) {
             val list = st.sessions
@@ -551,6 +553,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         }
         Gap(8)
 
+        Section("充电计划")
         // 充电上限
         VCard(pad = 12) {
             CardHead("充电上限", "$target%", accent = true)
@@ -617,6 +620,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         }
         Gap(8)
 
+        Section("养护")
         // 充电养护：开始/停止已放到顶部主卡，这里只保留车辆养护开关
         VCard(pad = 12) {
             CardHead("充电养护", "开关状态与车端同步")

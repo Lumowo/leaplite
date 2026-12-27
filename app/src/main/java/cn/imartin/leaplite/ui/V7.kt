@@ -71,6 +71,68 @@ fun VIcon(res: Int, size: Int = 18, tint: Color = D.ink2, modifier: Modifier = M
 }
 
 /**
+ * 全站唯一的页标题区：18sp 半粗标题 + 10.5sp 灰副标，末尾自带 8dp 间距。
+ * 标题页、Tab 页都用它，切页时文字基线才一致；右侧可挂一个小操作。
+ */
+@Composable
+fun PageHead(
+    title: String,
+    sub: String? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            FitText(
+                title,
+                style = T.h1.copy(
+                    fontSize = 18.sp,
+                    lineHeight = 23.sp,
+                    letterSpacing = (-0.2).sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = D.ink,
+                modifier = Modifier.fillMaxWidth(),
+                minSize = 13f
+            )
+            if (sub != null) {
+                Spacer(Modifier.height(3.dp))
+                FitText(
+                    sub,
+                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                    color = D.ink3,
+                    modifier = Modifier.fillMaxWidth(),
+                    minSize = 8.5f
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+/**
+ * 分区标签：一行 11sp 灰字，把长页面的卡片切成 2–4 组。
+ * 只有字：无底色、无描边、无图标，纯靠字号和留白分层。
+ */
+@Composable
+fun Section(label: String) {
+    Text(
+        label,
+        style = T.micro.copy(
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            letterSpacing = 0.2.sp,
+            fontWeight = FontWeight.Medium
+        ),
+        color = D.ink3,
+        modifier = Modifier.padding(start = 2.dp, top = 10.dp, bottom = 5.dp)
+    )
+}
+
+/**
  * 全站唯一的卡片容器。朴素平面：纯白面 + 一根极淡边线 + 一层很轻的投影 + 20dp 圆角。
  * 深色主题靠 1dp 描边分层；不做卡内渐变、不做渐变描边、不加光晕。
  * 之前并存的 SoftCard / CardBox 已合并到这里，改这一处等于改全站。

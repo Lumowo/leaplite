@@ -152,6 +152,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         }
         Gap(8)
 
+        Section("里程与电耗")
         // 四格
         VCard(pad = 12) {
             CardHead(
@@ -223,6 +224,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         }
         Gap(8)
 
+        Section("电池")
         // 电池健康度 SoH 估算
         VCard(pad = 12) {
             val ctx = LocalContext.current
@@ -327,6 +329,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         }
         Gap(8)
 
+        Section("账本")
         // 月度账本：本机 SQLite，按天存快照，按月聚合
         VCard(pad = 12) {
             val months = st.ledger

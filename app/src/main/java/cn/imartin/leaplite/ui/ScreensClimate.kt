@@ -226,9 +226,6 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         }
         Gap(8)
 
-        PreparePresetSection(s, vm)
-        Gap(8)
-
         // 座舱舒适：主/副驾档位并排，加热类开关用两列网格，减少长列表的零碎感
         VCard(pad = 12) {
             CardHead("座舱舒适")
@@ -261,6 +258,10 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 vm.mirrorHeat(it)
             }
         }
+
+        // 备车方案属于低频配置，放在页尾，不挡每天的调温与舒适开关
+        Section("备车方案")
+        PreparePresetSection(s, vm)
 
         Gap(6)
     }

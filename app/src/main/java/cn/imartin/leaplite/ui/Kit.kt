@@ -210,7 +210,7 @@ fun Screen(
                 .nestedScroll(conn)
                 .verticalScroll(scroll)
                 .graphicsLayer { translationY = offset.value }
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 12.dp)
                 .padding(top = 8.dp)
         ) {
             content()

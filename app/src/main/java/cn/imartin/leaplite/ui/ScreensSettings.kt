@@ -357,8 +357,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                 }
             }
         }
-        Gap(8)
-        Gap(8)
+        Section("车端参数")
         VCard(pad = 12) {
             CardHead(
                 "电池容量与电价",
@@ -389,7 +388,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             }
         }
 
-        Gap(8)
+        Section("更新与权限")
         // ---- 版本与更新 ----
         VCard(pad = 12) {
             val (localV, localCode) = remember { UpdateChecker.currentVersion(ctx) }
@@ -593,7 +592,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             )
         }
 
-        Gap(8)
+        Section("数据与关于")
         VCard(pad = 12) {
             CardHead("数据备份与恢复", if (st.ledgerDays > 0) "${st.ledgerDays} 天记录" else "暂无记录", icon = R.drawable.ic_v_chart, note = "CSV 可直接用 Excel 打开，换机或清数据前建议先导一份")
             Btn("导出账本 CSV") { vm.exportLedger() }

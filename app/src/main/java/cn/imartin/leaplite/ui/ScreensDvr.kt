@@ -1004,7 +1004,7 @@ fun DvrCorrectScreen(vm: MainViewModel) {
                 }
             }
 
-            Gap(8)
+            Section("导出")
 
             // 导出卡
             VCard(pad = 12) {

@@ -650,33 +650,17 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
     val cur = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
     val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(cur, s)
     Screen {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "我的",
-                    style = T.h1.copy(
-                        fontSize = 18.sp,
-                        lineHeight = 23.sp,
-                        letterSpacing = (-0.2).sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = D.ink
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    buildString {
-                        append(modelOf(cur))
-                        append(" · ")
-                        append(capabilities.summary)
-                        showPlate(cur)?.let { append(" · $it") }
-                    },
-                    style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
-                    color = D.ink3
-                )
+        PageHead(
+            "我的",
+            buildString {
+                append(modelOf(cur))
+                append(" · ")
+                append(capabilities.summary)
+                showPlate(cur)?.let { append(" · $it") }
             }
-        }
-        Gap(8)
+        )
 
+        Section("车辆")
         // 车辆卡：车图 + 两条状态标签
         VCard(pad = 12) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -718,8 +702,8 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 )
             }
         }
-        Gap(8)
 
+        Section("工具")
         // 2×3 图标网格：前排座椅已并入空调页，去掉名不副实的「座椅控制」格，换成两个设置入口
         TileGrid(
             listOf(
@@ -732,7 +716,7 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             )
         ) { go(it) }
 
-        Gap(8)
+        Section("记录与位置")
         VCard(pad = 12) {
             Row(
                 Modifier
