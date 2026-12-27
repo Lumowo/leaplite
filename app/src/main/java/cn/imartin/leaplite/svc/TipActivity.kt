@@ -14,28 +14,32 @@ import android.widget.FrameLayout
 import android.widget.TextView
 
 /**
- * 屏幕顶部的结果胶囊，供下拉磁贴这类没有界面的入口使用。
+ * 屏幕顶部的结果胶囊，全站唯一的瞬时提示窗口。
  *
  * 为什么不用系统短提示：系统 Toast 默认落在屏幕底部，`setGravity` 在多数国产系统上
  * 会被 ROM 覆盖掉，实测 iQOO/OriginOS 压不住，所以底部提示挪不上来。
  * 这里改成和小组件结果条同一套做法——用透明的极小窗口在顶部正中画一条黑胶囊，
- * 两秒多后自己关掉，位置在任何 ROM 上都由我们自己决定。
+ * 停留两三秒后自己关掉，位置在任何 ROM 上都由我们自己决定。
+ *
+ * 磁贴、桌面小组件、App 内弹窗的提示都走这里（统一出口见 ui/Tip.kt 的 tip()）。
  */
 class TipActivity : Activity() {
 
     companion object {
         private const val EXTRA_TEXT = "text"
+        private const val EXTRA_MS = "ms"
 
-        /** 胶囊停留时长，与小组件结果条一致 */
+        /** 胶囊默认停留时长，与小组件结果条一致 */
         private const val SHOW_MS = 2_400L
 
         /** 从任意上下文弹一条顶部胶囊；拉起失败不影响主流程。 */
-        fun show(ctx: Context, text: String) {
+        fun show(ctx: Context, text: String, ms: Long = SHOW_MS) {
             runCatching {
                 ctx.startActivity(
                     Intent(ctx, TipActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                         .putExtra(EXTRA_TEXT, text)
+                        .putExtra(EXTRA_MS, ms)
                 )
             }
         }
@@ -45,8 +49,9 @@ class TipActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        render(intent?.getStringExtra(EXTRA_TEXT).orEmpty())
-        scheduleDismiss()
+        val i = intent
+        render(i?.getStringExtra(EXTRA_TEXT).orEmpty())
+        scheduleDismiss(i?.getLongExtra(EXTRA_MS, SHOW_MS) ?: SHOW_MS)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -54,7 +59,7 @@ class TipActivity : Activity() {
         setIntent(intent)
         // 连点时复用同一个窗口，只换文字，不闪第二下
         render(intent.getStringExtra(EXTRA_TEXT).orEmpty())
-        scheduleDismiss()
+        scheduleDismiss(intent.getLongExtra(EXTRA_MS, SHOW_MS))
     }
 
     override fun onDestroy() {
@@ -95,9 +100,9 @@ class TipActivity : Activity() {
         }
     }
 
-    private fun scheduleDismiss() {
+    private fun scheduleDismiss(ms: Long) {
         main.removeCallbacksAndMessages(null)
-        main.postDelayed({ finishQuietly() }, SHOW_MS)
+        main.postDelayed({ finishQuietly() }, ms)
     }
 
     private fun finishQuietly() {
