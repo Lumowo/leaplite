@@ -135,9 +135,6 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
     val stale = st.updatedAt > 0 && now - st.updatedAt > 3 * 60_000L
     val week = Sample.within(st.history, 7, now)
     val series = Sample.dailySoc(week, 7, now)
-    // 首页玻璃材质：背景色晕与玻璃卡共用一个 Haze 状态
-    val haze = rememberHomeHaze()
-    HomeShell(haze) {
     Screen(onRefresh = { vm.refresh(report = true) }, refreshing = st.loading) {
         // 头部：车标 + 车型/状态，右侧定位；底部一条发丝线做分区
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -193,7 +190,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         Gap(12)
 
         // 电量与续航（玻璃卡：背后色晕被真实模糊 + 渐变描边）
-        GlassCard(haze, pad = 18) {
+        SoftCard(pad = 18, hairline = true) {
             HomeTitle("电量与续航")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(
@@ -374,7 +371,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             .filter { it in supportedQuickIds }
             .take(4)
         if (quick.isNotEmpty()) {
-            GlassCard(haze, pad = 18) {
+            SoftCard(pad = 18, hairline = true) {
                 HomeTitle("快捷操作")
                 Row(
                     Modifier.fillMaxWidth(),
@@ -459,7 +456,6 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 CarToggle("sunshade", (s?.sunshade ?: 0) > 50) { vm.sunshade(it) }
             }
         }
-    }
     }
 }
 

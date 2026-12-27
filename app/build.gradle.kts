@@ -99,13 +99,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
-    // ---- 视觉层：玻璃雾化 / 矢量动效 / 骨架微光 / 图表 ----
-    // Haze 2.3.0 与 Compose 1.13 严格对齐；haze-blur 出效果，materials 提供预设风格
-    implementation("dev.chrisbanes.haze:haze:2.3.0")
-    implementation("dev.chrisbanes.haze:haze-blur:2.3.0")
-    implementation("dev.chrisbanes.haze:haze-blur-materials:2.3.0")
+    // ---- 视觉层：矢量动效（充电脉冲）+ 图表（趋势曲线）----
+    // 骨架微光沿用 ScreensHome 里自写的 ShimmerBar，不再引入 shimmer 库。
     implementation("com.airbnb.android:lottie-compose:6.7.1")
-    implementation("com.valentinilk.shimmer:compose-shimmer:1.5.0")
     implementation("com.patrykandpatrick.vico:compose:3.4.0")
     implementation("com.patrykandpatrick.vico:compose-m3:3.4.0")
 }

@@ -104,11 +104,15 @@ fun VCard(
 /**
  * 首页柔光卡：24dp 圆角、双层柔和投影、卡内极淡渐变，白天不描边。
  * 只在首页使用；其他页面继续用 [VCard]，避免一次改动波及全部界面。
+ *
+ * [hairline] 打开后收一圈斜向渐变发丝边（左上偏亮、右下偏暗），
+ * 让白卡在浅色底上边缘更"立"，默认关闭，不影响已有调用方。
  */
 @Composable
 fun SoftCard(
     modifier: Modifier = Modifier,
     pad: Int = 18,
+    hairline: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(D.rHome)
@@ -123,7 +127,21 @@ fun SoftCard(
             )
             .clip(shape)
             .background(Brush.verticalGradient(listOf(D.cardHi, D.cardLo)))
-            .then(if (D.isDark) Modifier.border(1.dp, D.line, shape) else Modifier)
+            .then(
+                when {
+                    hairline -> Modifier.border(
+                        1.dp,
+                        Brush.linearGradient(
+                            0f to Color.White.copy(alpha = if (D.isDark) 0.16f else 0.90f),
+                            0.5f to D.line.copy(alpha = if (D.isDark) 0.55f else 0.75f),
+                            1f to Color.Black.copy(alpha = if (D.isDark) 0.22f else 0.045f)
+                        ),
+                        shape
+                    )
+                    D.isDark -> Modifier.border(1.dp, D.line, shape)
+                    else -> Modifier
+                }
+            )
             .padding(pad.dp)
     ) { content() }
 }
