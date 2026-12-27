@@ -616,7 +616,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             DiagReportSection(st, vm)
             Spacer(Modifier.height(8.dp))
             // 磁贴不会自己出现在控制中心：Android 13+ 直接向系统请求添加，低版本只能给手动路径。
-            Btn("把「轻驭锁车」加到控制中心") {
+            Btn("把「轻驭车锁」加到控制中心") {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     runCatching {
                         ctx.getSystemService(android.app.StatusBarManager::class.java)?.requestAddTileService(
@@ -634,15 +634,15 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                             android.os.Handler(android.os.Looper.getMainLooper()).post { vm.note(tip) }
                         }
                     }.onFailure {
-                        vm.note("下拉控制中心 → 右上角画笔 → 拖动「轻驭锁车」到上方")
+                        vm.note("下拉控制中心 → 右上角画笔 → 拖动「轻驭车锁」到上方")
                     }
                 } else {
-                    vm.note("下拉控制中心 → 右上角画笔 → 在下方拖动「轻驭锁车」")
+                    vm.note("下拉控制中心 → 右上角画笔 → 在下方拖动「轻驭车锁」")
                 }
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "「轻驭锁车」是控制中心的磁贴，加好后点一下直接锁车；长按桌面图标可弹空调 / 充电 / 位置三个入口。",
+                "「轻驭车锁」是控制中心的磁贴，点一下切换上锁 / 解锁（解锁前会先弹确认），长按桌面图标可弹空调 / 充电 / 位置三个入口。",
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp, lineHeight = 16.sp),
                 color = D.ink3
             )

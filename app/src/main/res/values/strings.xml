@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">轻驭</string>
     <string name="w_act_lock">锁车</string>
@@ -16,7 +16,7 @@
     <string name="w_lb_win">关窗</string>
     <string name="w_lb_trunk">尾门</string>
     <string name="w_lb_refresh">刷新</string>
-    <string name="tile_lock">轻驭锁车</string>
+    <string name="tile_lock">轻驭车锁</string>
     <string name="shortcut_climate">空调</string>
     <string name="shortcut_energy">充电与能耗</string>
     <string name="shortcut_location">车辆位置</string>
