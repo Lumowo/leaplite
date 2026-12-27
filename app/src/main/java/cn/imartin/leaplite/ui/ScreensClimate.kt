@@ -1,4 +1,4 @@
-package cn.imartin.leaplite.ui
+﻿package cn.imartin.leaplite.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -96,7 +96,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 StaleLine(st.updatedAt)
             }
         }
-        Gap(9)
+        Gap(8)
 
         // 温度主卡：圆环负责开关，两侧步进负责调温；风量在下方专门控制，避免重复指标
         VCard(pad = 16) {
@@ -157,11 +157,11 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 tint = D.accent
             )
         }
-        Gap(9)
+        Gap(8)
 
         // 模式 + 风量
         VCard(pad = 16) {
-            CardHead("出风与风量", if (on) modeName(mode) else "空调关闭", big = true)
+            CardHead("出风与风量", if (on) modeName(mode) else "空调关闭")
             Seg(listOf("制冷", "制热", "换气", "自动"), mode) { mode = it; live() }
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -186,11 +186,11 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             Spacer(Modifier.height(12.dp))
             Btn(if (on) "按当前设置下发" else "开启并下发", primary = true) { apply() }
         }
-        Gap(9)
+        Gap(8)
 
         // 高频场景：四列等宽入口，避免 2×2 按钮把卡片撑得过高
         VCard(pad = 16) {
-            CardHead("快捷场景", big = true)
+            CardHead("快捷场景")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SceneGridButton(
                     R.drawable.ic_v_bolt,
@@ -223,14 +223,14 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 color = D.ink3
             )
         }
-        Gap(9)
+        Gap(8)
 
         PreparePresetSection(s, vm)
-        Gap(9)
+        Gap(8)
 
         // 座舱舒适：主/副驾档位并排，加热类开关用两列网格，减少长列表的零碎感
         VCard(pad = 16) {
-            CardHead("座舱舒适", big = true)
+            CardHead("座舱舒适")
             SeatClimateCard(
                 title = "主驾",
                 heat = s?.seatHeatDriver ?: 0,
@@ -393,8 +393,6 @@ private fun FanBars(level: Int, total: Int, modifier: Modifier = Modifier) {
     }
 }
 
-private fun levelText(l: Int) = if (l <= 0) "关" else "$l 档"
-
 /** 0 至 3 档的等宽点选条：点下去先本地置位，云端档位追上再交还，9 秒没追上就回落。 */
 @Composable
 private fun LevelSeg(
@@ -466,7 +464,7 @@ private fun RoundStep(text: String, enabled: Boolean = true, size: Int = 40, onC
             .size(size.dp)
             .clip(CircleShape)
             .background(if (enabled) D.bg else D.bg.copy(alpha = 0.5f))
-            .pressable(enabled) { onClick() },
+            .pressable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Text(

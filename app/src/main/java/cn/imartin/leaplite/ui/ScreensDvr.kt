@@ -1,4 +1,4 @@
-package cn.imartin.leaplite.ui
+﻿package cn.imartin.leaplite.ui
 
 import android.content.ContentValues
 import android.content.Context
@@ -926,7 +926,7 @@ fun DvrCorrectScreen(vm: MainViewModel) {
 
         if (srcFile == null) {
             VCard(pad = 16) {
-                CardHead("导入记录仪视频", icon = R.drawable.ic_v_wave, big = true)
+                CardHead("导入记录仪视频", icon = R.drawable.ic_v_wave)
                 Text(
                     if (importing) "正在把视频复制到本机，请稍候…" else "用 OTG 读卡器读取车上的 TF 卡 / U 盘，或直接选择已传到手机的 MP4。",
                     style = T.cap.copy(fontSize = 12.sp, lineHeight = 19.sp),
@@ -1017,11 +1017,11 @@ fun DvrCorrectScreen(vm: MainViewModel) {
                 }
             }
 
-            Gap(9)
+            Gap(8)
 
             // 导出卡
             VCard(pad = 16) {
-                CardHead("导出与分享", icon = R.drawable.ic_v_refresh, big = true)
+                CardHead("导出与分享", icon = R.drawable.ic_v_refresh)
                 if (exporting) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("正在后台渲染导出", style = T.capM.copy(fontSize = 13.sp), color = D.ink, modifier = Modifier.weight(1f))
@@ -1064,9 +1064,9 @@ fun DvrCorrectScreen(vm: MainViewModel) {
 
             lastOutFile?.let { out ->
                 if (out.exists()) {
-                    Gap(9)
+                    Gap(8)
                     VCard(pad = 16) {
-                        CardHead("矫正视频已就绪", lastOutInfo, icon = R.drawable.ic_v_chart, accent = true, big = true)
+                        CardHead("矫正视频已就绪", lastOutInfo, icon = R.drawable.ic_v_chart, accent = true)
                         Text(
                             "可保存到相册（视频/轻驭）或直接分享。",
                             style = T.cap.copy(fontSize = 12.sp, lineHeight = 18.sp),

@@ -1,4 +1,4 @@
-package cn.imartin.leaplite.ui
+﻿package cn.imartin.leaplite.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,12 +45,12 @@ fun AutomateScreen(st: Ui, vm: MainViewModel) {
         Spacer(Modifier.height(12.dp))
 
         if (st.scenes.isEmpty()) {
-            CardBox {
+            VCard {
                 Text("还没有场景。用车辆当前位置建一个「家」或「公司」。", style = T.cap, color = D.ink3)
             }
         } else {
             st.scenes.forEach { sc ->
-                CardBox {
+                VCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(sc.name, style = T.capM.copy(fontSize = 14.sp), color = D.ink)
@@ -83,7 +83,7 @@ fun AutomateScreen(st: Ui, vm: MainViewModel) {
         }
 
         Spacer(Modifier.height(8.dp))
-        CardBox {
+        VCard {
             CardHead("最近触发", if (st.sceneLogs.isEmpty()) "暂无" else "${st.sceneLogs.size} 条")
             if (st.sceneLogs.isEmpty()) {
                 Text("车开进圈内并停稳后会在这里留一条记录。", style = T.cap.copy(fontSize = 12.sp), color = D.ink3)
@@ -101,7 +101,7 @@ fun AutomateScreen(st: Ui, vm: MainViewModel) {
         }
 
         Spacer(Modifier.height(8.dp))
-        CardBox {
+        VCard {
             CardHead("新建场景", note = "车速为 0 时触发；需已设 4 位操作密码并开启后台值守")
             InputField("名称", name, placeholder = "家 / 公司 / 学校") { name = it }
             Spacer(Modifier.height(12.dp))

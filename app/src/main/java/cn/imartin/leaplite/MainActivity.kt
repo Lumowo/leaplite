@@ -1,4 +1,4 @@
-package cn.imartin.leaplite
+﻿package cn.imartin.leaplite
 
 import android.Manifest
 import android.content.Context
@@ -162,9 +162,7 @@ class MainActivity : ComponentActivity() {
         }
         routeExtra.value = intent?.getStringExtra("route")
         setContent {
-            ZoomRoot {
-                Root(routeExtra.value)
-            }
+            Root(routeExtra.value)
         }
     }
 
@@ -189,18 +187,6 @@ class MainActivity : ComponentActivity() {
 
     private fun normalizeMode(mode: Int) =
         cn.imartin.leaplite.ui.resolveDark(this, mode)
-}
-
-/**
- * 全局等比缩放：density 乘 1.0，按系统原生密度显示（不再整体放大）。
- * 注意方向：density 是「1dp 占多少 px」，乘大会让界面变大，乘小会整体缩小。
- */
-@Composable
-private fun ZoomRoot(content: @Composable () -> Unit) {
-    val base = LocalDensity.current
-    CompositionLocalProvider(
-        LocalDensity provides Density(base.density * 1.0f, base.fontScale)
-    ) { content() }
 }
 
 @Composable
@@ -303,21 +289,7 @@ private fun Root(startRoute: String?) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(D.bgTop, D.bgBottom)))
-            .drawBehind {
-                // 顶部一层极淡的强调色雾光，页面不是一块死渐变
-                val r = size.width * 0.95f
-                val c = Offset(size.width * 0.5f, -size.height * 0.04f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(D.glow, D.glow2),
-                        center = c,
-                        radius = r
-                    ),
-                    radius = r,
-                    center = c
-                )
-            }
+            .background(D.bg)
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (!st.loggedIn) {
@@ -568,13 +540,9 @@ private fun BottomBar(current: String, modifier: Modifier = Modifier, onSelect: 
             Modifier
                 .fillMaxWidth()
                 .height(64.dp)
-                .shadow(22.dp, pill, clip = false, ambientColor = D.shadowSoft, spotColor = D.shadowSpot)
+                .shadow(10.dp, pill, clip = false, ambientColor = D.shadowSoft, spotColor = D.shadowSoft)
                 .clip(pill)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(D.cardTop, D.cardBottom)
-                    )
-                )
+                .background(D.card)
                 .border(1.dp, D.line.copy(alpha = 0.85f), pill)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically

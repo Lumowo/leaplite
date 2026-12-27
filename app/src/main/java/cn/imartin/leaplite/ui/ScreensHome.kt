@@ -1,4 +1,4 @@
-package cn.imartin.leaplite.ui
+﻿package cn.imartin.leaplite.ui
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
@@ -174,8 +174,8 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         Gap(10)
 
         // 电量与续航
-        SoftCard(pad = 14) {
-            HomeTitle("电量与续航")
+        VCard(pad = 14) {
+            CardHead("电量与续航")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(
                     ratio = ((s?.soc ?: 0.0) / 100.0).toFloat(),
@@ -251,8 +251,8 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 unitKpa = st.tireUnitKpa,
                 alarm = s?.tireAlarm == true
             )
-            SoftCard(pad = 12, modifier = Modifier.weight(1f).fillMaxHeight()) {
-                CardHead("车况速览", "查看更多 ›", onClick = { go("records") }, big = true)
+            VCard(pad = 12, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                CardHead("车况速览", "查看更多 ›", onClick = { go("records") })
                 MiniGrid(
                     listOf(
                         MiniSpec(R.drawable.ic_v_window, "${s?.windowsOpen ?: 0}", "扇", "车窗"),
@@ -339,8 +339,8 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             .filter { it in supportedQuickIds }
             .take(4)
         if (quick.isNotEmpty()) {
-            SoftCard(pad = 12) {
-                HomeTitle("快捷操作")
+            VCard(pad = 14) {
+                CardHead("快捷操作")
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -359,8 +359,8 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         Gap(8)
 
         // 近 7 天电量趋势
-        SoftCard(pad = 12) {
-            HomeTitle("近 7 天电量趋势", "查看更多 ›") { go("records") }
+        VCard(pad = 14) {
+            CardHead("近 7 天电量趋势", "查看更多 ›", onClick = { go("records") })
             if (series.size < 2) {
                 Text(
                     "每次刷新车况会记一个点（10 分钟合并），攒两天就能画出趋势。",
@@ -379,8 +379,8 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
 
         // 车窗与遮阳帘
         val winOpen = s?.windowsOpen ?: 0
-        SoftCard(pad = 12) {
-            HomeTitle("车窗与遮阳帘")
+        VCard(pad = 14) {
+            CardHead("车窗与遮阳帘")
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     VIcon(R.drawable.ic_v_window, 19, D.accent)
@@ -523,38 +523,6 @@ private fun ShimmerBar(width: Int = 52, height: Int = 15) {
     )
 }
 
-/** 首页卡片标题：15sp 半粗，右侧可放“查看更多 ›”。 */
-@Composable
-private fun HomeTitle(text: String, trailing: String? = null, onTrailing: (() -> Unit)? = null) {
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text,
-            style = T.h2.copy(
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                letterSpacing = (-0.2).sp,
-                fontWeight = FontWeight.SemiBold
-            ),
-            color = D.ink,
-            maxLines = 1,
-            modifier = Modifier.weight(1f)
-        )
-        if (trailing != null) {
-            Spacer(Modifier.width(8.dp))
-            Text(
-                trailing,
-                style = T.capM.copy(fontSize = 11.5.sp, lineHeight = 17.sp),
-                color = D.ink3,
-                maxLines = 1,
-                modifier = if (onTrailing != null) Modifier.pressable { onTrailing() } else Modifier
-            )
-        }
-    }
-}
-
 /** 首页四格快捷入口：柔底图标 + 单行短标题，保证四个等宽位置都能显示。 */
 @Composable
 private fun QuickLineItem(
@@ -601,7 +569,7 @@ private fun HomeActionCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    SoftCard(pad = 12, modifier = modifier) {
+    VCard(pad = 12, modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(26.dp).clip(RoundedCornerShape(9.dp)).background(D.accentSoft),
@@ -715,10 +683,10 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 )
             }
         }
-        Gap(9)
+        Gap(8)
 
         // 车辆卡：车图 + 两条状态标签
-        VCard(pad = 16) {
+        VCard(pad = 14) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     FitText(
@@ -758,7 +726,7 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 )
             }
         }
-        Gap(9)
+        Gap(8)
 
         // 2×3 图标网格：前排座椅已并入空调页，去掉名不副实的「座椅控制」格，换成两个设置入口
         TileGrid(
@@ -772,8 +740,8 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             )
         ) { go(it) }
 
-        Gap(9)
-        VCard(pad = 16) {
+        Gap(8)
+        VCard(pad = 14) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -831,7 +799,7 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             }
         }
 
-        Gap(9)
+        Gap(8)
         EmptyHint("轻驭 · 中国区云端 · 数据只存本机")
     }
 }
@@ -939,7 +907,7 @@ fun LocationScreen(st: Ui, s: CarState?, vm: MainViewModel, onOpenCoord: (Double
     }
 
     Screen(onRefresh = { vm.refresh(report = true) }, refreshing = st.loading) {
-        VCard(pad = 16) {
+        VCard(pad = 14) {
             CardHead(
                 "当前车辆坐标",
                 if (s?.collectTime ?: 0L > 0L) "采集于 ${hhmm(s?.collectTime ?: 0L)}" else null,
@@ -959,10 +927,10 @@ fun LocationScreen(st: Ui, s: CarState?, vm: MainViewModel, onOpenCoord: (Double
                 else vm.note("车还没上报坐标，先下拉刷新一次车况")
             }
         }
-        Gap(9)
+        Gap(8)
         NavToCarSection(s, vm)
-        Gap(9)
-        VCard(pad = 16) {
+        Gap(8)
+        VCard(pad = 14) {
             CardHead(
                 "停车位置标记",
                 if (spot != null) "已保存" else "未保存",
@@ -1006,9 +974,9 @@ fun LocationScreen(st: Ui, s: CarState?, vm: MainViewModel, onOpenCoord: (Double
                 }
             }
         }
-        Gap(9)
-        VCard(pad = 16) {
-            CardHead("车辆概况", big = true)
+        Gap(8)
+        VCard(pad = 14) {
+            CardHead("车辆概况")
             VRow("车牌", R.drawable.ic_v_lock, first = true) {
                 Text(st.vehicles.firstOrNull()?.plate?.ifEmpty { "未设置" } ?: "未设置", style = T.cap, color = D.ink2)
             }

@@ -1,4 +1,4 @@
-package cn.imartin.leaplite.ui
+﻿package cn.imartin.leaplite.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -97,13 +97,13 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
             }
         }
 
-        Gap(9)
+        Gap(8)
         Seg(
             listOf("全部 ${st.ops.size}", "只看异常 $bad"),
             if (onlyBad) 1 else 0
         ) { i -> onlyBad = i == 1 }
 
-        Gap(9)
+        Gap(8)
         VCard(pad = 16) {
             CardHead("记录明细", if (onlyBad) "只看异常 · ${rows.size} 条" else "${rows.size} 条")
             if (rows.isEmpty()) {
@@ -129,10 +129,10 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
         }
 
         if (st.ops.isNotEmpty()) {
-            Gap(9)
+            Gap(8)
             Btn("清空操作记录", primary = false) { askClear = true }
         }
-        Gap(9)
+        Gap(8)
     }
 
     if (askClear) {

@@ -1,4 +1,4 @@
-package cn.imartin.leaplite.ui
+﻿package cn.imartin.leaplite.ui
 
 import cn.imartin.leaplite.R
 
@@ -70,49 +70,18 @@ fun VIcon(res: Int, size: Int = 18, tint: Color = D.ink2, modifier: Modifier = M
     )
 }
 
-/** V7 卡片：20dp 圆角。白天靠柔和投影浮起（不再压一圈硬描边），黑夜靠 1dp 描边分层。 */
+/**
+ * 全站唯一的卡片容器。朴素平面：纯白面 + 一根极淡边线 + 一层很轻的投影 + 20dp 圆角。
+ * 深色主题靠 1dp 描边分层；不做卡内渐变、不做渐变描边、不加光晕。
+ * 之前并存的 SoftCard / CardBox 已合并到这里，改这一处等于改全站。
+ */
 @Composable
 fun VCard(
     modifier: Modifier = Modifier,
-    pad: Int = 16,
+    pad: Int = 14,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(D.r)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .then(
-                if (D.isDark) Modifier
-                else Modifier.shadow(
-                    9.dp,
-                    shape,
-                    clip = false,
-                    ambientColor = D.shadowSoft,
-                    spotColor = D.shadowSpot
-                )
-            )
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(D.cardTop, D.cardBottom)))
-            .then(
-                if (D.isDark) Modifier.border(1.dp, D.line, shape)
-                else Modifier.border(1.dp, Color(0x0A000000), shape)
-            )
-            .padding(pad.dp)
-    ) { content() }
-}
-
-/**
- * 首页卡：24dp 圆角、纯白面、一根极淡边线 + 一层很轻的投影。
- * 朴素取向：不做卡内渐变、不做渐变描边、不加光晕，靠"白面 / 灰底 / 淡边线"三档就把层次分开。
- * 只在首页使用；其他页面继续用 [VCard]，避免一次改动波及全部界面。
- */
-@Composable
-fun SoftCard(
-    modifier: Modifier = Modifier,
-    pad: Int = 18,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val shape = RoundedCornerShape(D.rHome)
     Column(
         modifier
             .fillMaxWidth()
@@ -120,8 +89,8 @@ fun SoftCard(
                 6.dp,
                 shape,
                 clip = false,
-                ambientColor = D.softShade,
-                spotColor = D.softShade
+                ambientColor = D.shadowSoft,
+                spotColor = D.shadowSoft
             )
             .clip(shape)
             .background(D.card)
@@ -130,8 +99,11 @@ fun SoftCard(
     ) { content() }
 }
 
+/**
+ * 全站唯一的卡片标题：15sp 半粗 + 右侧可选“查看更多 ›”，可选左侧小图标与下方说明。
+ * 之前的 HomeTitle 已合并到这里。
+ */
 @Composable
-@Suppress("UNUSED_PARAMETER")
 fun CardHead(
     title: String,
     trailing: String? = null,
@@ -139,13 +111,12 @@ fun CardHead(
     onClick: (() -> Unit)? = null,
     icon: Int? = null,
     note: String? = null,
-    big: Boolean = true,
     trailingColor: Color? = null
 ) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(bottom = if (note == null) 10.dp else 12.dp)
+            .padding(bottom = if (note == null) 8.dp else 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
@@ -160,10 +131,10 @@ fun CardHead(
             }
             FitText(
                 title,
-                style = T.h2.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                style = T.h2.copy(fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = (-0.2).sp, fontWeight = FontWeight.SemiBold),
                 color = D.ink,
                 modifier = Modifier.weight(1f),
-                minSize = 14f
+                minSize = 13f
             )
             if (trailing != null) {
                 Text(
@@ -587,12 +558,12 @@ fun ActCard(
             )
             .height(64.dp)
             .clip(shape)
-            .background(
-                if (primary) Brush.verticalGradient(
-                    listOf(D.accent, D.accent.copy(alpha = 0.87f))
-                ) else Brush.verticalGradient(listOf(D.cardTop, D.cardBottom))
+            .background(if (primary) D.accent else D.card)
+            .border(
+                1.dp,
+                if (primary) Color.Transparent else D.line.copy(alpha = if (D.isDark) 1f else 0.55f),
+                shape
             )
-            .border(1.dp, if (primary) Color.Transparent else if (D.isDark) D.line else Color(0x0A000000), shape)
             .pressable { onClick() }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top
@@ -687,7 +658,7 @@ fun TireCard(
 ) {
     val vals = (0..3).map { i -> tires.getOrNull(i)?.takeIf { it > 0.0 } }
     val bad = alarm || vals.any { it != null && (it < 2.2 || it > 3.0) }
-    SoftCard(pad = 12, modifier = modifier) {
+    VCard(pad = 12, modifier = modifier) {
         CardHead(
             title = title,
             trailing = when {
@@ -696,9 +667,7 @@ fun TireCard(
                 bad -> "需注意"
                 else -> if (unitKpa) "kPa · 正常" else "正常"
             },            accent = !bad,
-            trailingColor = if (bad) D.warn else null,
-            big = true
-        )
+            trailingColor = if (bad) D.warn else null)
         Row(
             Modifier.fillMaxWidth().weight(1f),
             verticalAlignment = Alignment.CenterVertically

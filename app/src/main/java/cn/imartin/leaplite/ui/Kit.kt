@@ -1,4 +1,4 @@
-package cn.imartin.leaplite.ui
+﻿package cn.imartin.leaplite.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -397,54 +397,6 @@ fun Modifier.pressable(dim: Boolean = true, enabled: Boolean = true, onClick: ()
         )
 }
 
-@Composable
-fun CardBox(
-    modifier: Modifier = Modifier,
-    dark: Boolean = false,
-    pad: Int = 16,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val shape = RoundedCornerShape(D.r)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .then(
-                if (dark) Modifier
-                else Modifier.shadow(
-                    elevation = 9.dp,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = D.shadowSoft,
-                    spotColor = D.shadowSpot
-                )
-            )
-            .clip(shape)
-            .then(
-                if (dark || D.isDark) Modifier.background(if (dark) D.stage else D.card)
-                else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(D.cardTop, D.cardBottom)))
-            )
-            .then(if (D.isDark) Modifier.border(1.dp, if (dark) D.hairline else D.line, shape) else Modifier.border(1.dp, Color(0x0A000000), shape))
-            .padding(pad.dp)
-    ) { content() }
-}
-
-@Composable
-fun SectionTitle(t: String, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            t,
-            style = T.h2.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
-            color = D.ink,
-            modifier = Modifier.weight(1f)
-        )
-        if (action != null && onAction != null) {
-            Text(action, style = T.capM, color = D.accent, modifier = Modifier.clickable { onAction() })
-        }
-    }
-}
 
 /**
  * 车控开关：点下去立刻变，云端回读到目标值后再交出控制权。
@@ -670,5 +622,66 @@ fun ConfirmDialog(
                 Box(Modifier.weight(1f)) { Btn(okText, primary = true) { onOk() } }
             }
         }
+    }
+}
+
+/* ---- 跨页面共用的小工具 ---- */
+
+internal fun clipboardSafeCopy(ctx: android.content.Context, text: String) {
+    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+    cm?.setPrimaryClip(android.content.ClipData.newPlainText("每日耗电摘要", text))
+}
+
+@Composable
+internal fun MiniStep(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(if (enabled) D.accentSoft else D.bg)
+            .pressable(enabled) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, style = T.capM.copy(fontSize = 15.sp), color = if (enabled) D.accent else D.ink3)
+    }
+}
+
+/** 浅青柔和按钮（非突兀深绿实心）：用于本模块的主次操作。 */
+@Composable
+internal fun SoftAction(
+    text: String,
+    modifier: Modifier = Modifier,
+    primary: Boolean = true,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (!enabled) D.bg else if (primary) D.accentSoft else D.card)
+            .border(1.dp, if (enabled && !primary) D.line else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(12.dp))
+            .pressable { if (enabled) onClick() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            style = T.capM.copy(fontSize = 12.5.sp),
+            color = if (!enabled) D.ink3 else if (primary) D.accent else D.ink
+        )
+    }
+}
+
+@Composable
+internal fun SoftInfoBox(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(D.bg)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text(label, style = T.micro.copy(fontSize = 10.sp), color = D.ink3)
+        Spacer(Modifier.height(4.dp))
+        Text(value, style = T.capM.copy(fontSize = 14.sp), color = D.ink)
     }
 }
