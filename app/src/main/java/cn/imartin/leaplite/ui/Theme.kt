@@ -70,7 +70,7 @@ object D {
     var softShade by mutableStateOf(Color(0x0D000000)); private set
     var softShade2 by mutableStateOf(Color(0x0F000000)); private set
     /** 首页卡片圆角 */
-    val rHome = 24.dp
+    val rHome = 20.dp
 
     val r = 20.dp
     val rIn = 14.dp

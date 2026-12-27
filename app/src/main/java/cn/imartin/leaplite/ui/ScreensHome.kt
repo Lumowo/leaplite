@@ -171,15 +171,15 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 .height(1.dp)
                 .background(D.line.copy(alpha = 0.55f))
         )
-        Gap(12)
+        Gap(10)
 
-        // 电量与续航（玻璃卡：背后色晕被真实模糊 + 渐变描边）
-        SoftCard(pad = 18) {
+        // 电量与续航
+        SoftCard(pad = 14) {
             HomeTitle("电量与续航")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(
                     ratio = ((s?.soc ?: 0.0) / 100.0).toFloat(),
-                    size = 88,
+                    size = 78,
                     stroke = 6,
                     color = D.accent,
                     track = D.line.copy(alpha = 0.75f)
@@ -189,19 +189,19 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                             Text(
                                 n0(s?.soc),
                                 style = T.display.copy(
-                                    fontSize = 30.sp,
-                                    lineHeight = 34.sp,
-                                    letterSpacing = (-1.6).sp,
+                                    fontSize = 27.sp,
+                                    lineHeight = 31.sp,
+                                    letterSpacing = (-1.4).sp,
                                     fontWeight = FontWeight.Medium
                                 ),
                                 color = D.ink
                             )
-                            Text("%", style = T.capM.copy(fontSize = 11.sp), color = D.ink3, modifier = Modifier.padding(bottom = 6.dp))
+                            Text("%", style = T.capM.copy(fontSize = 10.sp), color = D.ink3, modifier = Modifier.padding(bottom = 5.dp))
                         }
-                        Text("剩余电量", style = T.micro.copy(fontSize = 9.5.sp, lineHeight = 12.sp, letterSpacing = 0.2.sp), color = D.ink3)
+                        Text("剩余电量", style = T.micro.copy(fontSize = 9.sp, lineHeight = 11.sp, letterSpacing = 0.2.sp), color = D.ink3)
                     }
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     run {
                         val hasFuel = cn.imartin.leaplite.data.CarModel.hasFuel(s)
@@ -235,14 +235,14 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 )
             }
         }
-        Gap(9)
+        Gap(8)
 
         // 胎压 + 车况速览：左右等宽、等高。
         // 等高不能用 IntrinsicSize.Max（子树 FitText 是 BoxWithConstraints，固有测量会崩），
         // 也不能在普通测量里把同一个 Measurable 测两次（会抛 IllegalStateException）。
         // 这里用固定行高 + fillMaxHeight：每个子项只被测量一次，不触发上述两类限制。
         Row(
-            Modifier.fillMaxWidth().height(176.dp),
+            Modifier.fillMaxWidth().height(168.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             TireCard(
@@ -251,7 +251,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 unitKpa = st.tireUnitKpa,
                 alarm = s?.tireAlarm == true
             )
-            SoftCard(pad = 14, modifier = Modifier.weight(1f).fillMaxHeight()) {
+            SoftCard(pad = 12, modifier = Modifier.weight(1f).fillMaxHeight()) {
                 CardHead("车况速览", "查看更多 ›", onClick = { go("records") }, big = true)
                 MiniGrid(
                     listOf(
@@ -268,7 +268,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 )
             }
         }
-        Gap(9)
+        Gap(8)
 
         // 状态条
         StatusStrip(
@@ -303,10 +303,10 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 )
             )
         )
-        Gap(9)
+        Gap(8)
 
         // 两个大动作：卡内顶部状态 + 底部独立按钮
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HomeActionCard(
                 title = "车锁",
                 sub = if (locked) "已锁车" else "未锁车",
@@ -324,7 +324,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 modifier = Modifier.weight(1f)
             ) { go("climate") }
         }
-        Gap(9)
+        Gap(8)
 
         // 快捷操作最多四格：旧配置缺项用默认补齐；账号权限明确不支持的动作不显示。
         val defaultQuick = listOf("find", "trunk", "window", "remind")
@@ -339,7 +339,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             .filter { it in supportedQuickIds }
             .take(4)
         if (quick.isNotEmpty()) {
-            SoftCard(pad = 18) {
+            SoftCard(pad = 12) {
                 HomeTitle("快捷操作")
                 Row(
                     Modifier.fillMaxWidth(),
@@ -356,10 +356,10 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 }
             }
         }
-        Gap(10)
+        Gap(8)
 
         // 近 7 天电量趋势
-        SoftCard(pad = 18) {
+        SoftCard(pad = 12) {
             HomeTitle("近 7 天电量趋势", "查看更多 ›") { go("records") }
             if (series.size < 2) {
                 Text(
@@ -370,36 +370,36 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             } else {
                 HomeTrendChart(
                     series.map { it.second },
-                    Modifier.fillMaxWidth().height(88.dp)
+                    Modifier.fillMaxWidth().height(72.dp)
                 )
                 XRow(series.map { it.first })
             }
         }
-        Gap(10)
+        Gap(8)
 
         // 车窗与遮阳帘
         val winOpen = s?.windowsOpen ?: 0
-        SoftCard(pad = 18) {
+        SoftCard(pad = 12) {
             HomeTitle("车窗与遮阳帘")
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    VIcon(R.drawable.ic_v_window, 21, D.accent)
-                    Spacer(Modifier.width(9.dp))
+                    VIcon(R.drawable.ic_v_window, 19, D.accent)
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         "车窗控制",
-                        style = T.capM.copy(fontSize = 14.5.sp, lineHeight = 20.sp),
+                        style = T.capM.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
                         color = D.ink
                     )
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 // iOS 风分段控件：整条浅槽 + 选中项白色浮块
                 Row(
                     Modifier
                         .weight(1f)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(D.trackBg)
-                        .border(1.dp, D.line.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .border(1.dp, D.line.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -474,22 +474,22 @@ private fun HeroStat(
         Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.pressable { onClick() } else Modifier)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(24.dp).clip(RoundedCornerShape(9.dp)).background(D.accentSoft),
+            Modifier.size(22.dp).clip(RoundedCornerShape(8.dp)).background(D.accentSoft),
             contentAlignment = Alignment.Center
-        ) { VIcon(icon, 15, D.accent) }
-        Spacer(Modifier.width(9.dp))
+        ) { VIcon(icon, 14, D.accent) }
+        Spacer(Modifier.width(8.dp))
         Column {
             if (loading) {
-                ShimmerBar(width = 52, height = 15)
+                ShimmerBar(width = 48, height = 14)
             } else {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         value,
-                        style = T.num.copy(fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-0.6).sp),
+                        style = T.num.copy(fontSize = 16.sp, lineHeight = 20.sp, letterSpacing = (-0.6).sp),
                         color = D.ink,
                         maxLines = 1
                     )
@@ -523,18 +523,18 @@ private fun ShimmerBar(width: Int = 52, height: Int = 15) {
     )
 }
 
-/** 首页卡片标题：16sp 半粗，右侧可放“查看更多 ›”。 */
+/** 首页卡片标题：15sp 半粗，右侧可放“查看更多 ›”。 */
 @Composable
 private fun HomeTitle(text: String, trailing: String? = null, onTrailing: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text,
             style = T.h2.copy(
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
                 letterSpacing = (-0.2).sp,
                 fontWeight = FontWeight.SemiBold
             ),
@@ -567,23 +567,23 @@ private fun QuickLineItem(
         modifier
             .clip(RoundedCornerShape(14.dp))
             .pressable { onClick() }
-            .padding(vertical = 8.dp, horizontal = 2.dp),
+            .padding(vertical = 6.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box(
             Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .background(D.accentSoft),
             contentAlignment = Alignment.Center
         ) {
-            VIcon(icon, 20, D.accent)
+            VIcon(icon, 18, D.accent)
         }
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             label,
-            style = T.capM.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+            style = T.capM.copy(fontSize = 11.sp, lineHeight = 14.sp),
             color = D.ink2,
             maxLines = 1
         )
@@ -601,41 +601,41 @@ private fun HomeActionCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    SoftCard(pad = 16, modifier = modifier) {
+    SoftCard(pad = 12, modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(28.dp).clip(RoundedCornerShape(10.dp)).background(D.accentSoft),
+                Modifier.size(26.dp).clip(RoundedCornerShape(9.dp)).background(D.accentSoft),
                 contentAlignment = Alignment.Center
-            ) { VIcon(icon, 17, D.accent) }
-            Spacer(Modifier.width(9.dp))
+            ) { VIcon(icon, 16, D.accent) }
+            Spacer(Modifier.width(8.dp))
             Text(
                 title,
-                style = T.h2.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+                style = T.h2.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
                 color = D.ink,
                 maxLines = 1
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             sub,
-            style = T.cap.copy(fontSize = 11.sp, lineHeight = 15.sp),
+            style = T.cap.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
             color = D.ink3,
             maxLines = 1
         )
-        Spacer(Modifier.height(13.dp))
+        Spacer(Modifier.height(10.dp))
         // 按钮两级制：主操作用实心墨绿（一处强调即可），其余用白底细边。
         // 不用渐变填充、不用半透明描边——浅底上那种填色会显脏、也会被当成"失真"。
         val solid = primary
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(44.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .height(38.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(if (solid) D.accent else D.card)
                 .border(
                     1.dp,
                     if (solid) Color.Transparent else D.line.copy(alpha = 0.9f),
-                    RoundedCornerShape(12.dp)
+                    RoundedCornerShape(10.dp)
                 )
                 .pressable(dim = false) { onClick() },
             contentAlignment = Alignment.Center

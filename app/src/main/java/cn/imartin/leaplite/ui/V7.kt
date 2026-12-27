@@ -473,7 +473,7 @@ fun MiniGrid(
     val subColor = if (onDark) D.onStage2 else D.ink3
     Column(
         modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         items.chunked(2).forEach { row ->
             Row(
@@ -487,16 +487,16 @@ fun MiniGrid(
                     ) {
                         Box(
                             Modifier
-                                .size(21.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(19.dp)
+                                .clip(RoundedCornerShape(7.dp))
                                 .background(if (onDark) D.onStage.copy(alpha = 0.10f) else D.accentSoft),
                             contentAlignment = Alignment.Center
-                        ) { VIcon(m.icon, 14, if (onDark) D.accent else tint) }
-                        Spacer(Modifier.height(3.dp))
+                        ) { VIcon(m.icon, 13, if (onDark) D.accent else tint) }
+                        Spacer(Modifier.height(2.dp))
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 m.value,
-                                style = T.capM.copy(fontSize = 13.5.sp, lineHeight = 17.sp, letterSpacing = (-0.3).sp),
+                                style = T.capM.copy(fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = (-0.3).sp),
                                 color = valueColor,
                                 maxLines = 1
                             )
@@ -512,7 +512,7 @@ fun MiniGrid(
                         Spacer(Modifier.height(1.dp))
                         FitText(
                             m.label,
-                            style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.1.sp),
+                            style = T.micro.copy(fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.1.sp),
                             color = subColor,
                             modifier = Modifier.fillMaxWidth(),
                             minSize = 7.5f,
@@ -544,7 +544,7 @@ fun StatusStrip(items: List<StripSpec>, modifier: Modifier = Modifier) {
                             .border(1.dp, D.line.copy(alpha = if (D.isDark) 1f else 0.55f), shape)
                         else Modifier.background(D.trackBg)
                     )
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -687,7 +687,7 @@ fun TireCard(
 ) {
     val vals = (0..3).map { i -> tires.getOrNull(i)?.takeIf { it > 0.0 } }
     val bad = alarm || vals.any { it != null && (it < 2.2 || it > 3.0) }
-    SoftCard(pad = 14, modifier = modifier) {
+    SoftCard(pad = 12, modifier = modifier) {
         CardHead(
             title = title,
             trailing = when {
