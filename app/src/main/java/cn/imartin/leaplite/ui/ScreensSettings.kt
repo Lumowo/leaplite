@@ -505,11 +505,41 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                 i.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
                 ctx.startActivity(i)
             }
-            PermCheckRow("电池优化白名单", if (battOk) "已在白名单" else "未加白名单", battOk, "去设置") {
-                runCatching {
-                    ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
-                }.onFailure {
-                    ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            PermCheckRow(
+                "电池优化白名单",
+                if (battOk) "已在白名单" else "未加白名单",
+                battOk,
+                if (battOk) "查看" else "去设置"
+            ) {
+                // 有权限时系统会弹「是否允许忽略电池优化」。国产 ROM 常静默丢弃这个请求，
+                // 所以已豁免时直接翻到系统白名单列表，未豁免时逐级兜底并给出手动路径——
+                // 不假设某一步真的弹出了界面。
+                if (battOk) {
+                    val list = runCatching {
+                        ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }.isSuccess
+                    if (!list) {
+                        runCatching {
+                            ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                        }
+                    }
+                } else {
+                    val asked = runCatching {
+                        ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
+                    }.isSuccess
+                    if (asked) {
+                        vm.note("若没弹出「忽略电池优化」确认框，回设置页下拉刷新看状态")
+                    } else {
+                        val list = runCatching {
+                            ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }.isSuccess
+                        if (!list) {
+                            runCatching {
+                                ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                            }
+                        }
+                        vm.note("系统没弹白名单请求：设置 → 电池 → 后台耗电管理 → 轻驭 → 允许后台高耗电")
+                    }
                 }
             }
             PermCheckRow("自启动与后台保活", "需在系统详情手动允许", null, "应用详情") {
@@ -676,7 +706,8 @@ private fun PinInput(label: String, value: String, modifier: Modifier = Modifier
 private fun PermCheckRow(title: String, status: String, ok: Boolean?, actionText: String, onAction: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 9.dp),
+            // 整行可点：原来只有右侧小徽标能点，点标题或空白处没反应。
+            Modifier.fillMaxWidth().pressable { onAction() }.padding(vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
@@ -696,7 +727,6 @@ private fun PermCheckRow(title: String, status: String, ok: Boolean?, actionText
                 Modifier
                     .clip(RoundedCornerShape(9.dp))
                     .background(D.accentSoft)
-                    .pressable(onClick = onAction)
                     .padding(horizontal = 11.dp, vertical = 7.dp)
             ) {
                 Text(actionText, style = T.capM.copy(fontSize = 11.5.sp), color = D.accent)
