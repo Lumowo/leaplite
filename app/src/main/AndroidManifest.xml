@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -39,16 +39,16 @@
             桌面图标跟随配色的入口别名：每套配色一个，图标不同。
             MainActivity 自己不再声明 LAUNCHER，入口全由这五个别名承担，
             切换逻辑见 svc/IconSwitcher.kt（先启用目标、再停用其余）。
-            始终只有一个 enabled，默认是焦糖棕那个。
+            始终只有一个 enabled，默认是石墨那个。
             快捷方式 meta-data 必须挂在别名上：长按图标的三项属于入口组件，挂在 Activity 上会跟着失效。
         -->
         <activity-alias
-            android:name=".LaunchBrown"
+            android:name=".LaunchGray"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="true"
-            android:icon="@mipmap/ic_launcher_brown"
-            android:roundIcon="@mipmap/ic_launcher_brown"
+            android:icon="@mipmap/ic_launcher_gray"
+            android:roundIcon="@mipmap/ic_launcher_gray"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -60,12 +60,12 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".LaunchClay"
+            android:name=".LaunchRose"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
-            android:icon="@mipmap/ic_launcher_clay"
-            android:roundIcon="@mipmap/ic_launcher_clay"
+            android:icon="@mipmap/ic_launcher_rose"
+            android:roundIcon="@mipmap/ic_launcher_rose"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -117,6 +117,22 @@
             android:enabled="false"
             android:icon="@mipmap/ic_launcher_green"
             android:roundIcon="@mipmap/ic_launcher_green"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:name=".LaunchPurple"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_purple"
+            android:roundIcon="@mipmap/ic_launcher_purple"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

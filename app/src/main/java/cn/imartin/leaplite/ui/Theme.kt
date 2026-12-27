@@ -22,11 +22,13 @@ fun resolveDark(context: Context, mode: Int): Boolean = when (mode) {
 /**
  * 一套 token，两种明暗。
  *
- * 白天 = 焦糖暖：暖白灰底、焦糖棕强调、白色卡片带柔和投影。
- * 黑夜 = 深咖：近黑暖底、浅焦糖强调、卡片靠 1dp 描边分层（深色下投影看不出来）。
+ * 底色和文字由配色所属的中性色族决定（暖灰 / 冷灰 / 绿灰），强调色由配色决定：
+ * 白天 = 浅底深字 + 深强调色，黑夜 = 深底浅字 + 浅强调色。
  *
- * 强调色刻意避开纯红与橙：warn（橙）与 danger（红）已经占了警示语义，
- * 主色用偏褐的焦糖棕，三者色相与明度都拉得开，主按钮不会被误读成警告。
+ * 强调色必须和警示语义色分得开：warn（琥珀）与 danger（红）是固定的语义色。
+ * 六套主色（石墨 / 玫红 / 活力橙 / 电能蓝 / 墨绿 / 深紫）在色相上彼此拉开，
+ * 暖色那两套把 warn 压成暗琥珀、danger 加深一档，所以主按钮不会被误读成警告，
+ * 也不会出现两套配色一眼分不出来。
  *
  * 所有值都是 mutableStateOf，切换时正在读它们的 Composable 会自动重组，
  * 因此 _st / 各页面不需要任何改动。
@@ -60,20 +62,21 @@ data class PaletteSpec(
 object Palettes {
 
     val all = listOf(
-        // 焦糖棕：暖棕，像真皮内饰，和红橙警示色都拉得开
+        // 石墨：纯中性，最朴素的一套。红橙警示色在灰底上反而最跳，逼着眼睛去看
+        // 注意 soft 要比中性底深一档（E6E6EA vs F5F6F8），否则浅底按钮会化进页面里看不出形状
         PaletteSpec(
-            "焦糖棕",
-            0xFF8A4A22, 0xFFF7EDE4, 0xFFFFFFFF,
-            0xFFD9975F, 0x22D9975F, 0xFF1A0F07,
-            1,
+            "石墨",
+            0xFF26272B, 0xFFE6E6EA, 0xFFFFFFFF,
+            0xFFC9CBD2, 0x22C9CBD2, 0xFF1A1A1D,
+            2,
             0xFFB45309, 0xFFB3261E,
             0xFFF2A93C, 0xFFFF7A66
         ),
-        // 赤陶红：比正红更褐一档，不会和删除/危险的正红混
+        // 玫红：色相 340°，和 danger 的正红差一档，不会和删除类动作糊在一起
         PaletteSpec(
-            "赤陶红",
-            0xFFA84A34, 0xFFFAEBE6, 0xFFFFFFFF,
-            0xFFE8896B, 0x22E8896B, 0xFF1A0D08,
+            "玫红",
+            0xFFA81D3C, 0xFFFAE9ED, 0xFFFFFFFF,
+            0xFFEC7A93, 0x22EC7A93, 0xFF1A070C,
             1,
             0xFF8F6400, 0xFFA3170F,
             0xFFE5A13C, 0xFFFF7A66
@@ -104,6 +107,15 @@ object Palettes {
             0,
             0xFFB45309, 0xFFB3261E,
             0xFFF2A93C, 0xFFFF6B6B
+        ),
+        // 深紫：色相 265°，夹在蓝（222°）和玫红（340°）中间但不近，冷色里最好认的一套
+        PaletteSpec(
+            "深紫",
+            0xFF5B3AA8, 0xFFEFEAFB, 0xFFFFFFFF,
+            0xFFA98BF5, 0x22A98BF5, 0xFF0D0819,
+            2,
+            0xFFB45309, 0xFFB3261E,
+            0xFFF2A93C, 0xFFFF6B6B
         )
     )
 
@@ -124,26 +136,27 @@ object D {
     private var paletteIndex by mutableStateOf(Palettes.DEFAULT)
     val palette: Int get() = paletteIndex
 
-    var bg by mutableStateOf(Color(0xFFF7F5F3)); private set
+    // 初始值就取默认那套（石墨 + 冷灰），这样 apply 之前的首帧也不会闪一下别的色
+    var bg by mutableStateOf(Color(0xFFF5F6F8)); private set
     var card by mutableStateOf(Color(0xFFFFFFFF)); private set
-    var stage by mutableStateOf(Color(0xFF17120F)); private set
-    var accent by mutableStateOf(Color(0xFF8A4A22)); private set
-    var accentSoft by mutableStateOf(Color(0xFFF7EDE4)); private set
+    var stage by mutableStateOf(Color(0xFF111722)); private set
+    var accent by mutableStateOf(Color(0xFF26272B)); private set
+    var accentSoft by mutableStateOf(Color(0xFFE6E6EA)); private set
     var onAccent by mutableStateOf(Color(0xFFFFFFFF)); private set
-    var ink by mutableStateOf(Color(0xFF1B1714)); private set
-    var ink2 by mutableStateOf(Color(0xFF544B45)); private set
-    var ink3 by mutableStateOf(Color(0xFF827568)); private set
-    var line by mutableStateOf(Color(0xFFE9E3DD)); private set
+    var ink by mutableStateOf(Color(0xFF171A1F)); private set
+    var ink2 by mutableStateOf(Color(0xFF4A5260)); private set
+    var ink3 by mutableStateOf(Color(0xFF767E8C)); private set
+    var line by mutableStateOf(Color(0xFFE3E6EC)); private set
     var warn by mutableStateOf(Color(0xFFB45309)); private set
     var danger by mutableStateOf(Color(0xFFB3261E)); private set
-    var onStage by mutableStateOf(Color(0xFFF7F3F0)); private set
-    var onStage2 by mutableStateOf(Color(0x9EF7F3F0)); private set
+    var onStage by mutableStateOf(Color(0xFFF4F7FB)); private set
+    var onStage2 by mutableStateOf(Color(0x9EF4F7FB)); private set
     var shadowSoft by mutableStateOf(Color(0x17000000)); private set
     var shadowSpot by mutableStateOf(Color(0x30000000)); private set
 
     // ---- 首页美化专用 token：只被首页新组件读取，其他页面仍用上面的原值 ----
     /** 分段控件、图标底块的浅槽色 */
-    var trackBg by mutableStateOf(Color(0xFFF2EEEA)); private set
+    var trackBg by mutableStateOf(Color(0xFFEFF2F6)); private set
 
     val r = 20.dp
     val rIn = 14.dp

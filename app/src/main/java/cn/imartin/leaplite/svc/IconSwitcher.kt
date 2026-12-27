@@ -9,7 +9,7 @@ import cn.imartin.leaplite.ui.Palettes
  * 桌面图标跟随配色。
  *
  * Android 的图标是编译期资源，运行时改不了，唯一办法是给每套配色注册一个
- * activity-alias（见 Manifest 里的 LaunchBrown / LaunchClay / ...），
+ * activity-alias（见 Manifest 里的 LaunchGray / LaunchRose / ...），
  * 切换时把目标别名设为 enabled、其余设为 disabled。
  *
  * 这里故意用 DONT_KILL_APP：切换不能把正在跑的前台服务和通知打断。
@@ -20,11 +20,12 @@ object IconSwitcher {
 
     /** 下标必须与 [Palettes.all] 顺序严格一致 */
     private val ALIASES = listOf(
-        "LaunchBrown",  // 焦糖棕
-        "LaunchClay",   // 赤陶红
+        "LaunchGray",   // 石墨
+        "LaunchRose",   // 玫红
         "LaunchOrange", // 活力橙
         "LaunchBlue",   // 电能蓝
-        "LaunchGreen"   // 墨绿
+        "LaunchGreen",  // 墨绿
+        "LaunchPurple"  // 深紫
     )
 
     val available: Boolean get() = ALIASES.isNotEmpty()

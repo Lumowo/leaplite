@@ -1,4 +1,4 @@
-package cn.imartin.leaplite.data
+﻿package cn.imartin.leaplite.data
 
 import android.content.Context
 import java.util.UUID
@@ -142,7 +142,7 @@ class Store(ctx: Context) {
         get() = sp.getInt("themeMode", 0)
         set(v) = sp.edit().putInt("themeMode", v).apply()
 
-    /** 配色下标，见 ui/Palettes.all；默认焦糖棕 */
+    /** 配色下标，见 ui/Palettes.all；默认石墨 */
     var palette: Int
         get() = sp.getInt("palette", cn.imartin.leaplite.ui.Palettes.DEFAULT)
         set(v) = sp.edit().putInt("palette", v).apply()

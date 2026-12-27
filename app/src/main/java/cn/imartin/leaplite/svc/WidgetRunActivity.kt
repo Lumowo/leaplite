@@ -99,6 +99,11 @@ class WidgetRunActivity : Activity() {
             setColor(color)
         }
 
+        // 确认卡是固定的白卡（不跟深色模式变），所以这里取白天的强调色：深色配白字永远读得清。
+        // 之前写死过棕色，换主题后这张卡会成为唯一的棕色残留。
+        val store = cn.imartin.leaplite.data.Repo.get(applicationContext).store
+        val accentOnCard = cn.imartin.leaplite.ui.Palettes.of(store.palette).dayAccent.toInt()
+
         val card = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             background = roundBg(0xFFFFFFFF.toInt(), 22)
@@ -140,7 +145,7 @@ class WidgetRunActivity : Activity() {
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                background = roundBg(0xFF8A4A22.toInt(), 12)
+                background = roundBg(accentOnCard, 12)
                 setOnClickListener {
                     confirmShowing = false
                     shrink()
