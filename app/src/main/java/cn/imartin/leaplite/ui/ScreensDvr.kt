@@ -886,21 +886,8 @@ fun DvrCorrectScreen(vm: MainViewModel) {
     }
 
     @Composable
-    fun DvrBtn(text: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-        val shape = RoundedCornerShape(14.dp)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(if (!enabled) D.bg else if (primary) D.accentSoft else D.bg)
-                .border(1.dp, if (primary && enabled) Color.Transparent else D.line, shape)
-                .pressable(enabled) { onClick() }
-                .padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text, style = T.capM.copy(fontSize = 13.sp), color = if (!enabled) D.ink3 else if (primary) D.accent else D.ink)
-        }
-    }
+    fun DvrBtn(text: String, enabled: Boolean = true, onClick: () -> Unit) =
+        Btn(text, enabled = enabled, onClick = onClick)
 
     @Composable
     fun SliderRow(label: String, valueText: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
@@ -925,7 +912,7 @@ fun DvrCorrectScreen(vm: MainViewModel) {
     Screen {
 
         if (srcFile == null) {
-            VCard(pad = 16) {
+            VCard(pad = 12) {
                 CardHead("导入记录仪视频", icon = R.drawable.ic_v_wave)
                 Text(
                     if (importing) "正在把视频复制到本机，请稍候…" else "用 OTG 读卡器读取车上的 TF 卡 / U 盘，或直接选择已传到手机的 MP4。",
@@ -937,13 +924,13 @@ fun DvrCorrectScreen(vm: MainViewModel) {
                     Text(it, style = T.cap, color = D.warn)
                 }
                 Spacer(Modifier.height(12.dp))
-                DvrBtn(if (importing) "正在导入…" else "选择录像视频（MP4）", primary = true, enabled = !importing) {
+                DvrBtn(if (importing) "正在导入…" else "选择录像视频（MP4）", enabled = !importing) {
                     runCatching { pickLauncher.launch(arrayOf("video/*")) }
                 }
             }
         } else {
             // 预览与参数卡
-            VCard(pad = 16) {
+            VCard(pad = 12) {
                 CardHead(
                     "实时预览",
                     trailing = "${videoW}×${videoH}",
@@ -1002,14 +989,14 @@ fun DvrCorrectScreen(vm: MainViewModel) {
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) {
-                        DvrBtn("环视鱼眼预设", primary = false) { strength = 0.68f; zoom = 1.4f; showOriginal = false }
+                        DvrBtn("环视鱼眼预设") { strength = 0.68f; zoom = 1.4f; showOriginal = false }
                     }
                     Box(Modifier.weight(1f)) {
-                        DvrBtn("轻微广角预设", primary = false) { strength = 0.32f; zoom = 1.15f; showOriginal = false }
+                        DvrBtn("轻微广角预设") { strength = 0.32f; zoom = 1.15f; showOriginal = false }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                DvrBtn("换一段视频", primary = false, enabled = !exporting) {
+                DvrBtn("换一段视频", enabled = !exporting) {
                     srcFile = null
                     releasePlayer()
                     lastOutFile = null
@@ -1020,7 +1007,7 @@ fun DvrCorrectScreen(vm: MainViewModel) {
             Gap(8)
 
             // 导出卡
-            VCard(pad = 16) {
+            VCard(pad = 12) {
                 CardHead("导出与分享", icon = R.drawable.ic_v_refresh)
                 if (exporting) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1030,11 +1017,11 @@ fun DvrCorrectScreen(vm: MainViewModel) {
                     Spacer(Modifier.height(8.dp))
                     Bar(progress / 100f)
                     Spacer(Modifier.height(12.dp))
-                    DvrBtn("取消导出", primary = false) { exportJob?.cancel() }
+                    DvrBtn("取消导出") { exportJob?.cancel() }
                     Spacer(Modifier.height(6.dp))
                     Text("导出时请留在本页（约 1.5 倍速处理），不会修改原视频。", style = T.micro.copy(fontSize = 10.5.sp), color = D.ink3)
                 } else {
-                    DvrBtn("导出矫正后的视频", primary = true) {
+                    DvrBtn("导出矫正后的视频") {
                         val f = srcFile ?: return@DvrBtn
                         val dir = File(ctx.cacheDir, "export").apply { mkdirs() }
                         val out = File(dir, "LeapLite_fixed_${System.currentTimeMillis()}.mp4")
@@ -1065,7 +1052,7 @@ fun DvrCorrectScreen(vm: MainViewModel) {
             lastOutFile?.let { out ->
                 if (out.exists()) {
                     Gap(8)
-                    VCard(pad = 16) {
+                    VCard(pad = 12) {
                         CardHead("矫正视频已就绪", lastOutInfo, icon = R.drawable.ic_v_chart, accent = true)
                         Text(
                             "可保存到相册（视频/轻驭）或直接分享。",
@@ -1073,7 +1060,7 @@ fun DvrCorrectScreen(vm: MainViewModel) {
                             color = D.ink2
                         )
                         Spacer(Modifier.height(12.dp))
-                        DvrBtn("保存到手机相册", primary = true) {
+                        DvrBtn("保存到手机相册") {
                             scope.launch {
                                 val err = withContext(Dispatchers.IO) { saveVideoToAlbum(ctx, out) }
                                 if (err == null) vm.note("已保存到相册：视频/轻驭")

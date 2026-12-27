@@ -258,7 +258,6 @@ internal fun DayDetailDialog(
             SoftAction(
                 if (ecBusy) "正在拉取官方能耗…" else "同步本区间官方能耗分项",
                 Modifier.fillMaxWidth(),
-                primary = false,
                 enabled = !ecBusy
             ) {
                 if (ecBusy) return@SoftAction
@@ -279,7 +278,7 @@ internal fun DayDetailDialog(
             }
             if (undoState) {
                 Spacer(Modifier.height(6.dp))
-                SoftAction("撤销上次行程合并", Modifier.fillMaxWidth(), primary = false) {
+                SoftAction("撤销上次行程合并", Modifier.fillMaxWidth()) {
                     val vin = repo.vin()
                     val ok = cn.imartin.leaplite.data.TripEnergyStore.undoLastMerge(ctx, vin)
                     if (ok) {

@@ -25,7 +25,7 @@ import cn.imartin.leaplite.vm.Ui
 @Composable
 fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
     Screen {
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead(
                 "停车监控",
                 if (s?.sentry == true) "已布防" else "未开启",
@@ -38,7 +38,7 @@ fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         }
 
         Gap(8)
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("车身状态")
             VRow("车门", R.drawable.ic_v_unlock, first = true) {
                 Text(
@@ -102,7 +102,7 @@ fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         val photoBmp = remember(st.photo) {
             st.photo?.let { bytes -> runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() }
         }
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("驻车照片", if (photoBmp != null) "重新获取" else null, accent = true, onClick = if (photoBmp != null) ({ vm.loadPhoto() }) else null, icon = R.drawable.ic_v_chart)
             val showBmp = photoBmp
             if (showBmp != null) {
@@ -123,7 +123,7 @@ fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     color = D.ink2
                 )
                 Spacer(Modifier.height(11.dp))
-                Btn("从云端获取照片", primary = true) { vm.loadPhoto() }
+                Btn("从云端获取照片") { vm.loadPhoto() }
             }
         }
     }

@@ -1,6 +1,7 @@
 ﻿package cn.imartin.leaplite.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,7 +100,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(8)
 
         // 温度主卡：圆环负责开关，两侧步进负责调温；风量在下方专门控制，避免重复指标
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -160,7 +161,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(8)
 
         // 模式 + 风量
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("出风与风量", if (on) modeName(mode) else "空调关闭")
             Seg(listOf("制冷", "制热", "换气", "自动"), mode) { mode = it; live() }
             Spacer(Modifier.height(14.dp))
@@ -184,12 +185,12 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             Spacer(Modifier.height(14.dp))
             Seg(listOf("外循环", "内循环"), if (recirc) 1 else 0) { recirc = it == 1; live() }
             Spacer(Modifier.height(12.dp))
-            Btn(if (on) "按当前设置下发" else "开启并下发", primary = true) { apply() }
+            Btn(if (on) "按当前设置下发" else "开启并下发") { apply() }
         }
         Gap(8)
 
         // 高频场景：四列等宽入口，避免 2×2 按钮把卡片撑得过高
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("快捷场景")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SceneGridButton(
@@ -229,7 +230,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(8)
 
         // 座舱舒适：主/副驾档位并排，加热类开关用两列网格，减少长列表的零碎感
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("座舱舒适")
             SeatClimateCard(
                 title = "主驾",
@@ -276,28 +277,29 @@ private fun SceneGridButton(
 ) {
     Column(
         modifier
-            .height(72.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (active) D.accent else D.accentSoft)
+            .height(64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(D.accentSoft)
+            .then(if (active) Modifier.border(1.dp, D.accent.copy(alpha = 0.34f), RoundedCornerShape(12.dp)) else Modifier)
             .pressable { onClick() }
-            .padding(vertical = 9.dp),
+            .padding(vertical = 7.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             Modifier
-                .size(30.dp)
+                .size(28.dp)
                 .clip(CircleShape)
-                .background(if (active) D.onAccent.copy(alpha = 0.18f) else D.accent.copy(alpha = 0.10f)),
+                .background(D.accent.copy(alpha = if (active) 0.16f else 0.08f)),
             contentAlignment = Alignment.Center
         ) {
-            VIcon(icon, 16, if (active) D.onAccent else D.accent)
+            VIcon(icon, 16, D.accent)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             text,
             style = T.capM.copy(fontSize = 11.5.sp, lineHeight = 14.sp),
-            color = if (active) D.onAccent else D.accent,
+            color = D.accent,
             maxLines = 1
         )
     }
@@ -416,15 +418,16 @@ private fun LevelSeg(
             Box(
                 Modifier
                     .weight(1f)
-                    .height(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(
                         when {
-                            sel -> D.accent
+                            sel -> D.accentSoft
                             soft -> D.card
                             else -> D.bg
                         }
                     )
+                    .then(if (sel) Modifier.border(1.dp, D.accent.copy(alpha = 0.28f), RoundedCornerShape(10.dp)) else Modifier)
                     .pressable {
                         pending = i
                         at = System.currentTimeMillis()
@@ -435,7 +438,7 @@ private fun LevelSeg(
                 Text(
                     if (i == 0) "关" else "$i 档",
                     style = T.capM.copy(fontSize = 12.sp, letterSpacing = 0.sp),
-                    color = if (sel) D.onAccent else D.ink2,
+                    color = if (sel) D.accent else D.ink2,
                     maxLines = 1
                 )
             }

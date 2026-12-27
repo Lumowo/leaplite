@@ -53,7 +53,7 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
     val raw = s?.raw ?: emptyMap()
     Screen {
 
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("${raw.size}", style = T.numBig.copy(fontSize = 28.sp), color = D.ink)
                 Text(
@@ -71,7 +71,7 @@ fun DiagScreen(s: cn.imartin.leaplite.data.CarState?, repo: Repo) {
             )
         }
         Gap(8)
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("全部车况字段", "${raw.size} 项 · 点按标灰/恢复")
             val keys = raw.keys.sortedBy { it.toIntOrNull() ?: 999999 }
             if (keys.isEmpty()) EmptyState(
@@ -165,7 +165,6 @@ fun DiagReportSection(st: Ui, vm: MainViewModel) {
         SoftAction(
             if (busy) "正在生成诊断报告…" else "一键脱敏诊断报告",
             Modifier.fillMaxWidth(),
-            primary = true,
             enabled = !busy
         ) {
             busy = true
@@ -207,12 +206,12 @@ fun DiagReportSection(st: Ui, vm: MainViewModel) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SoftAction("复制报告", Modifier.weight(1f), primary = false) {
+                    SoftAction("复制报告", Modifier.weight(1f)) {
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("LeapLite诊断报告", text))
                         vm.note("诊断报告已复制，可直接粘贴发送")
                     }
-                    SoftAction("分享", Modifier.weight(1f), primary = true) {
+                    SoftAction("分享", Modifier.weight(1f)) {
                         val i = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_SUBJECT, "轻驭 LeapLite 诊断报告")

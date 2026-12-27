@@ -156,13 +156,12 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             }
             Box(
                 Modifier
-                    .size(36.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
-                    .background(D.card)
-                    .border(1.dp, D.line.copy(alpha = 0.7f), CircleShape)
+                    .background(D.accentSoft)
                     .pressable { go("location") },
                 contentAlignment = Alignment.Center
-            ) { VIcon(R.drawable.ic_v_pin, 18, D.ink2) }
+            ) { VIcon(R.drawable.ic_v_pin, 18, D.accent) }
         }
         Box(
             Modifier
@@ -174,7 +173,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         Gap(10)
 
         // 电量与续航
-        VCard(pad = 14) {
+        VCard(pad = 12) {
             CardHead("电量与续航")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(
@@ -313,7 +312,6 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 icon = if (locked) R.drawable.ic_v_lock else R.drawable.ic_v_unlock,
                 btnText = if (locked) "解锁" else "上锁",
                 btnIcon = if (locked) R.drawable.ic_v_unlock else R.drawable.ic_v_lock,
-                primary = true,
                 modifier = Modifier.weight(1f)
             ) { if (locked) vm.unlock() else vm.lock() }
             HomeActionCard(
@@ -339,7 +337,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             .filter { it in supportedQuickIds }
             .take(4)
         if (quick.isNotEmpty()) {
-            VCard(pad = 14) {
+            VCard(pad = 12) {
                 CardHead("快捷操作")
                 Row(
                     Modifier.fillMaxWidth(),
@@ -359,7 +357,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         Gap(8)
 
         // 近 7 天电量趋势
-        VCard(pad = 14) {
+        VCard(pad = 12) {
             CardHead("近 7 天电量趋势", "查看更多 ›", onClick = { go("records") })
             if (series.size < 2) {
                 Text(
@@ -379,7 +377,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
 
         // 车窗与遮阳帘
         val winOpen = s?.windowsOpen ?: 0
-        VCard(pad = 14) {
+        VCard(pad = 12) {
             CardHead("车窗与遮阳帘")
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -565,7 +563,6 @@ private fun HomeActionCard(
     icon: Int,
     btnText: String,
     btnIcon: Int = icon,
-    primary: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -590,18 +587,16 @@ private fun HomeActionCard(
             color = D.ink3,
             maxLines = 1
         )
-        Spacer(Modifier.height(10.dp))
-        // 按钮两级制：主操作与充电页"开始充电"同色（D.accentSoft 底 + D.accent 字），其余白底细边。
+        Spacer(Modifier.height(8.dp))
+        // 与全站 Btn 同一套外观：浅绿底 + 墨绿字、34dp 高、10dp 圆角。
         // 不用渐变填充、不用半透明描边——浅底上那种填色会显脏、也会被当成"失真"。
-        val filled = primary
         val btnShape = RoundedCornerShape(10.dp)
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(38.dp)
+                .height(34.dp)
                 .clip(btnShape)
-                .background(if (filled) D.accentSoft else D.card)
-                .border(1.dp, if (filled) Color.Transparent else D.line.copy(alpha = 0.9f), btnShape)
+                .background(D.accentSoft)
                 .pressable(dim = false) { onClick() },
             contentAlignment = Alignment.Center
         ) {
@@ -612,12 +607,12 @@ private fun HomeActionCard(
                     Text(
                         shown,
                         style = T.capM.copy(
-                            fontSize = 14.sp,
-                            lineHeight = 19.sp,
-                            letterSpacing = 0.3.sp,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            letterSpacing = 0.2.sp,
                             fontWeight = FontWeight.Medium
                         ),
-                        color = if (filled) D.accent else D.ink,
+                        color = D.accent,
                         maxLines = 1
                     )
                 }
@@ -683,7 +678,7 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         Gap(8)
 
         // 车辆卡：车图 + 两条状态标签
-        VCard(pad = 14) {
+        VCard(pad = 12) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     FitText(
@@ -738,7 +733,7 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         ) { go(it) }
 
         Gap(8)
-        VCard(pad = 14) {
+        VCard(pad = 12) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -888,23 +883,10 @@ fun LocationScreen(st: Ui, s: CarState?, vm: MainViewModel, onOpenCoord: (Double
     }
 
     @Composable
-    fun SoftBtn(text: String, primary: Boolean = false, onClick: () -> Unit) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (primary) D.accentSoft else D.card)
-                .border(1.dp, if (primary) Color.Transparent else D.line, RoundedCornerShape(14.dp))
-                .pressable { onClick() }
-                .padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text, style = T.capM.copy(fontSize = 13.sp), color = if (primary) D.accent else D.ink)
-        }
-    }
+    fun SoftBtn(text: String, onClick: () -> Unit) = Btn(text, onClick = onClick)
 
     Screen(onRefresh = { vm.refresh(report = true) }, refreshing = st.loading) {
-        VCard(pad = 14) {
+        VCard(pad = 12) {
             CardHead(
                 "当前车辆坐标",
                 if (s?.collectTime ?: 0L > 0L) "采集于 ${hhmm(s?.collectTime ?: 0L)}" else null,
@@ -919,7 +901,7 @@ fun LocationScreen(st: Ui, s: CarState?, vm: MainViewModel, onOpenCoord: (Double
                 color = D.ink
             )
             Spacer(Modifier.height(13.dp))
-            SoftBtn("在地图打开当前位置", primary = true) {
+            SoftBtn("在地图打开当前位置") {
                 if (s?.lat != null && s.lon != null) onOpenCoord(s.lat, s.lon)
                 else vm.note("车还没上报坐标，先下拉刷新一次车况")
             }
@@ -927,7 +909,7 @@ fun LocationScreen(st: Ui, s: CarState?, vm: MainViewModel, onOpenCoord: (Double
         Gap(8)
         NavToCarSection(s, vm)
         Gap(8)
-        VCard(pad = 14) {
+        VCard(pad = 12) {
             CardHead(
                 "停车位置标记",
                 if (spot != null) "已保存" else "未保存",
@@ -942,7 +924,7 @@ fun LocationScreen(st: Ui, s: CarState?, vm: MainViewModel, onOpenCoord: (Double
                     color = D.ink3
                 )
                 Spacer(Modifier.height(12.dp))
-                SoftBtn("把当前位置存为停车点", primary = true) { saveCurrentAsPark() }
+                SoftBtn("把当前位置存为停车点") { saveCurrentAsPark() }
             } else {
                 Text(
                     String.format(Locale.CHINA, "%.6f, %.6f", spot.first, spot.second),
@@ -956,7 +938,7 @@ fun LocationScreen(st: Ui, s: CarState?, vm: MainViewModel, onOpenCoord: (Double
                     color = D.ink3
                 )
                 Spacer(Modifier.height(12.dp))
-                SoftBtn("导航回停车点", primary = true) { onOpenCoord(spot.first, spot.second) }
+                SoftBtn("导航回停车点") { onOpenCoord(spot.first, spot.second) }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) { SoftBtn("更新为当前位置") { saveCurrentAsPark() } }
@@ -972,7 +954,7 @@ fun LocationScreen(st: Ui, s: CarState?, vm: MainViewModel, onOpenCoord: (Double
             }
         }
         Gap(8)
-        VCard(pad = 14) {
+        VCard(pad = 12) {
             CardHead("车辆概况")
             VRow("车牌", R.drawable.ic_v_lock, first = true) {
                 Text(st.vehicles.firstOrNull()?.plate?.ifEmpty { "未设置" } ?: "未设置", style = T.cap, color = D.ink2)

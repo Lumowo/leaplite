@@ -59,7 +59,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
 
     Screen {
         // 一句话结论：先告诉人这张表是活的还是空的
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -106,7 +106,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
         ) { i -> onlyBad = i == 1 }
 
         Gap(8)
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("记录明细", if (onlyBad) "只看异常 · ${rows.size} 条" else "${rows.size} 条")
             if (rows.isEmpty()) {
                 EmptyState(
@@ -130,7 +130,7 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
 
         if (st.ops.isNotEmpty()) {
             Gap(8)
-            Btn("清空操作记录", primary = false) { askClear = true }
+            Btn("清空操作记录") { askClear = true }
         }
         Gap(8)
     }

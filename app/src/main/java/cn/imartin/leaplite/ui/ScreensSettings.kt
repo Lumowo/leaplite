@@ -61,7 +61,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
     val currentVehicle = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
     val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(currentVehicle, st.state)
     Screen {
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("账号", icon = R.drawable.ic_v_lock)
             VRow("手机号", R.drawable.ic_v_home, first = true) {
                 Text(
@@ -122,11 +122,11 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                 color = D.ink3
             )
             Spacer(Modifier.height(10.dp))
-            Btn("退出登录", primary = false) { onLogout() }
+            Btn("退出登录") { onLogout() }
         }
 
         Gap(8)
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("操作密码", if (st.pinSet) "已设置" else "未设置", accent = st.pinSet, icon = R.drawable.ic_v_shield)
             Row(Modifier.fillMaxWidth()) {
                 PinInput("新密码", pin, Modifier.weight(1f)) { if (it.length <= 4) pin = it.filter { ch -> ch.isDigit() } }
@@ -145,7 +145,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
 
         Gap(8)
         // ---- 安全与防误触 ----
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("安全与防误触", icon = R.drawable.ic_v_shield)
             VRow("进入 App 需要应用锁", R.drawable.ic_v_lock) {
                 PillToggle(checked = st.appLockEnabled, onChange = { vm.setAppLock(it) })
@@ -165,7 +165,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
         }
 
         Gap(8)
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("车辆", "${st.vehicles.size} 台已绑定", icon = R.drawable.ic_v_home)
             if (st.vehicles.isEmpty()) {
                 Text("未读到车辆列表", style = T.cap, color = D.ink3)
@@ -281,7 +281,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
         else vm.importLedger(text)
     }
     Screen {
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead(
                 "外观",
                 if (st.dark) "当前黑夜" else "当前白天",
@@ -304,7 +304,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
 
         Gap(8)
         // ---- 显示与地图偏好 ----
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("显示与地图偏好", icon = R.drawable.ic_v_gear)
             Text("胎压单位", style = T.capM.copy(fontSize = 12.sp), color = D.ink2)
             Spacer(Modifier.height(6.dp))
@@ -332,7 +332,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
         }
 
         Gap(8)
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("首页快捷按钮", "四个图标位", icon = R.drawable.ic_v_bell)
             (0..3).forEach { i ->
                 val cur = st.quick.getOrNull(i) ?: listOf("find", "trunk", "window", "remind")[i]
@@ -359,7 +359,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
         }
         Gap(8)
         Gap(8)
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead(
                 "电池容量与电价",
                 icon = R.drawable.ic_v_battery,
@@ -391,7 +391,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
 
         Gap(8)
         // ---- 版本与更新 ----
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             val (localV, localCode) = remember { UpdateChecker.currentVersion(ctx) }
             CardHead("版本与更新", "code $localCode", icon = R.drawable.ic_v_refresh)
             Spacer(Modifier.height(6.dp))
@@ -446,11 +446,10 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             }
             Btn(
                 if (st.updateChecking) "正在检查…" else "检查更新",
-                primary = st.latestRelease == null,
                 enabled = !st.updateChecking && !st.updateDownloading
             ) { vm.checkUpdate(manual = true) }
             Spacer(Modifier.height(8.dp))
-            Btn("浏览器打开 Releases", primary = false, enabled = !st.updateDownloading) {
+            Btn("浏览器打开 Releases", enabled = !st.updateDownloading) {
                 vm.openReleasePage()
             }
             Spacer(Modifier.height(8.dp))
@@ -463,7 +462,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
 
         Gap(8)
         // ---- 后台与权限自检 ----
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("后台与权限自检", icon = R.drawable.ic_v_bell)
             Spacer(Modifier.height(6.dp))
             var permTick by remember { mutableStateOf(0) }
@@ -539,11 +538,11 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
         }
 
         Gap(8)
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("数据备份与恢复", if (st.ledgerDays > 0) "${st.ledgerDays} 天记录" else "暂无记录", icon = R.drawable.ic_v_chart, note = "CSV 可直接用 Excel 打开，换机或清数据前建议先导一份")
-            Btn("导出账本 CSV", primary = true) { vm.exportLedger() }
+            Btn("导出账本 CSV") { vm.exportLedger() }
             Spacer(Modifier.height(8.dp))
-            Btn("从 CSV 导入恢复", primary = false) {
+            Btn("从 CSV 导入恢复") {
                 pickCsv.launch(arrayOf("text/*", "text/csv", "text/comma-separated-values", "application/csv", "application/vnd.ms-excel"))
             }
             Spacer(Modifier.height(8.dp))
@@ -552,19 +551,19 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             Box(Modifier.fillMaxWidth().padding(vertical = 14.dp).height(1.dp).background(D.line))
             Text("本机数据维护", style = T.capM.copy(fontSize = 12.5.sp), color = D.ink2)
             Spacer(Modifier.height(10.dp))
-            Btn("恢复默认设置", primary = false) {
+            Btn("恢复默认设置") {
                 vm.askConfirm("恢复默认设置？", "主题、快捷按钮、胎压单位、地图偏好和防误触开关将恢复初始值；登录状态、操作密码和账本数据不受影响。", "恢复默认") {
                     vm.resetSettingsDefaults()
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Btn("清空本车账本快照", primary = false) {
+            Btn("清空本车账本快照") {
                 vm.askConfirm("清空本车账本？", "将删除当前车辆的每日快照、充电采样和月度统计（已导出的 CSV 不受影响），不可撤销。", "确认清空") {
                     vm.clearLedgerData()
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Btn("清空操作记录", primary = false) {
+            Btn("清空操作记录") {
                 vm.askConfirm("清空操作记录？", "清空本机记录的车控与设置操作日志，不影响车辆云端历史。", "确认清空") {
                     vm.clearOpsWithNotice()
                 }
@@ -572,7 +571,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
         }
         Gap(8)
         // ---- 关于轻驭 ----
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("关于轻驭", "GPL v3", icon = R.drawable.ic_v_shield)
             Text(
                 "非官方第三方客户端，续航与费用估算仅供参考，以仪表和电表为准。账号凭证加密存于本机密钥库，数据只存本机。",

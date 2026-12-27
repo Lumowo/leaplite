@@ -128,7 +128,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             plugged -> "交流慢充"
             else -> "未连接"
         }
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(
                     ratio = ((s?.soc ?: 0.0) / 100.0).toFloat(),
@@ -237,7 +237,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
 
             Spacer(Modifier.height(10.dp))
             if (capabilities.canRemoteChargeSwitch) {
-                Btn(if (charging) "停止充电" else "开始充电", primary = !charging) {
+                Btn(if (charging) "停止充电" else "开始充电") {
                     vm.chargeSwitch(!charging)
                 }
             } else {
@@ -270,7 +270,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(8)
 
         // 电池状态（预热 / 加热功率 / 快慢充都是车端真实数据）
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead(
                 "电池状态",
                 when {
@@ -320,7 +320,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         // 增程版才有油箱：纯电车不会回报油量，这一整块直接不出现
         if (s?.fuelPct != null) {
             Gap(8)
-            VCard(pad = 16) {
+            VCard(pad = 12) {
                 val low = s.fuelPct < 15
                 CardHead(
                     "油箱",
@@ -341,7 +341,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(8)
 
         // 充电历史：本机记录合并出来的每次充电（电量连续上升算一次）
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             val list = st.sessions
             CardHead(
                 "充电历史",
@@ -415,7 +415,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(8)
 
         // 耗电历史：按日末 SOC 差 + 当日充电量还原，和充电历史使用同一套本机快照。
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             val consumption = st.consumptions
             CardHead(
                 "耗电历史",
@@ -537,7 +537,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         }
         Gap(8)
 
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead(
                 "近 7 天电量",
                 if (series.size >= 2) "充电 ${Sample.chargeCount(week)} 次" else "采样中",
@@ -552,16 +552,17 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(8)
 
         // 充电上限
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("充电上限", "$target%", accent = true)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 for (p in listOf(50, 60, 70, 80, 90, 100)) {
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (target == p) D.accent else D.bg)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (target == p) D.accentSoft else D.bg)
+                            .then(if (target == p) Modifier.border(1.dp, D.accent.copy(alpha = 0.28f), RoundedCornerShape(10.dp)) else Modifier)
                             .pressable { target = p },
                         contentAlignment = Alignment.Center
                     ) {
@@ -571,7 +572,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                                 T.capM.copy(fontSize = 12.sp)
                             else
                                 T.cap.copy(fontSize = 12.sp),
-                            color = if (target == p) D.onAccent else D.ink2,
+                            color = if (target == p) D.accent else D.ink2,
                             maxLines = 1
                         )
                     }
@@ -589,7 +590,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
         Gap(8)
 
         // 预约充电
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead(
                 "预约充电",
                 st.plan?.let { "${it.begin} – ${it.end}" } ?: "未读取")
@@ -610,14 +611,14 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                 }
             }
             Spacer(Modifier.height(13.dp))
-            Btn("下发 ${begins[begin]} – ${ends[end]}", primary = false) {
+            Btn("下发 ${begins[begin]} – ${ends[end]}") {
                 vm.setPlanWindow(begins[begin], ends[end])
             }
         }
         Gap(8)
 
         // 充电养护：开始/停止已放到顶部主卡，这里只保留车辆养护开关
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("充电养护", "开关状态与车端同步")
             VRow("健康充电", R.drawable.ic_v_shield, first = true) {
                 Text(

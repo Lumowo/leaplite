@@ -80,7 +80,7 @@ fun PreparePresetSection(s: CarState?, vm: MainViewModel) {
     var editTarget by remember { mutableStateOf<PreparePreset?>(null) }
     var editOpen by remember { mutableStateOf(false) }
 
-    VCard(pad = 16) {
+    VCard(pad = 12) {
         CardHead(
             "一键备车",
             trailing = "组合方案 · 一次下发",
@@ -204,16 +204,16 @@ private fun PresetEditDialog(
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("温度", style = T.capM, color = D.ink2, modifier = Modifier.width(36.dp))
-                SoftAction("−", Modifier.weight(1f), primary = false, enabled = temp > 18) { temp -= 1 }
+                SoftAction("−", Modifier.weight(1f), enabled = temp > 18) { temp -= 1 }
                 Text("${temp}℃", style = T.capM.copy(fontSize = 14.sp), color = D.ink, modifier = Modifier.width(46.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                SoftAction("＋", Modifier.weight(1f), primary = false, enabled = temp < 32) { temp += 1 }
+                SoftAction("＋", Modifier.weight(1f), enabled = temp < 32) { temp += 1 }
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("风量", style = T.capM, color = D.ink2, modifier = Modifier.width(36.dp))
-                SoftAction("−", Modifier.weight(1f), primary = false, enabled = fan > 1) { fan -= 1 }
+                SoftAction("−", Modifier.weight(1f), enabled = fan > 1) { fan -= 1 }
                 Text("${fan} 挡", style = T.capM.copy(fontSize = 14.sp), color = D.ink, modifier = Modifier.width(46.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                SoftAction("＋", Modifier.weight(1f), primary = false, enabled = fan < 7) { fan += 1 }
+                SoftAction("＋", Modifier.weight(1f), enabled = fan < 7) { fan += 1 }
             }
             Spacer(Modifier.height(10.dp))
             Seg(listOf("制冷", "制热", "通风"), modeIdx) { modeIdx = it }
@@ -253,7 +253,7 @@ private fun PresetEditDialog(
             }
             if (initial != null) {
                 Spacer(Modifier.height(8.dp))
-                SoftAction("删除此方案", Modifier.fillMaxWidth(), primary = false) { delConfirm = true }
+                SoftAction("删除此方案", Modifier.fillMaxWidth()) { delConfirm = true }
             }
             Spacer(Modifier.height(6.dp))
             Text("取消", style = T.capM, color = D.ink3, modifier = Modifier.align(Alignment.CenterHorizontally).pressable { onDismiss() }.padding(8.dp))

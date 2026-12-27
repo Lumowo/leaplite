@@ -106,7 +106,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         Gap(8)
 
         // 电量主图
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -153,7 +153,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         Gap(8)
 
         // 四格
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead(
                 "近 7 天数据",
                 "本机采样",
@@ -182,7 +182,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         Gap(8)
 
         // 每日里程
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead(
                 "每日里程",
                 peak?.let { if (it.second > 0) "峰值 ${it.second.toInt()} km · ${dayName(it.first)}" else "还没有里程" })
@@ -204,7 +204,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         Gap(8)
 
         // 上周能耗拆分
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead(
                 "上周能耗拆分",
                 t?.rank?.let { r -> "超过 " + r.trimEnd('%') + "% 车主" } ?: "云端周报",
@@ -224,7 +224,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         Gap(8)
 
         // 电池健康度 SoH 估算
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             val ctx = LocalContext.current
             val scope = rememberCoroutineScope()
             var sohEst by remember { mutableStateOf<cn.imartin.leaplite.data.SohEst?>(null) }
@@ -268,7 +268,6 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
             SoftAction(
                 if (sohBusy) "正在同步官方能耗…" else "同步近期官方能耗并计算",
                 Modifier.fillMaxWidth(),
-                primary = false,
                 enabled = !sohBusy
             ) {
                 if (sohBusy) return@SoftAction
@@ -308,7 +307,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         }
         Gap(8)
         // 近六周电耗
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("近六周百公里电耗", t?.weekly?.lastOrNull()?.let {
                 String.format(Locale.CHINA, "本周 %.1f", it.second)
             })
@@ -329,7 +328,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
         Gap(8)
 
         // 月度账本：本机 SQLite，按天存快照，按月聚合
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             val months = st.ledger
             val cur = months.lastOrNull()
             var drillMonth by remember { mutableStateOf<String?>(null) }
@@ -510,7 +509,7 @@ private fun MonthDetailDialog(monthKey: String, vm: MainViewModel, onClose: () -
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Btn("关闭", primary = false, onClick = onClose)
+            Btn("关闭", onClick = onClose)
         }
     }
 

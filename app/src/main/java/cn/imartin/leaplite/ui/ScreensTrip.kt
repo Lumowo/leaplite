@@ -146,7 +146,6 @@ fun TripTrackDialog(trip: TripRecord, packKwh: Double, onClose: () -> Unit) {
                 SoftAction(
                     if (ecBusy) "正在拉取官方能耗…" else "拉取本趟官方能耗拆分",
                     Modifier.fillMaxWidth(),
-                    primary = false,
                     enabled = !ecBusy
                 ) {
                     if (ecBusy) return@SoftAction
@@ -171,7 +170,7 @@ fun TripTrackDialog(trip: TripRecord, packKwh: Double, onClose: () -> Unit) {
             val endPt = trip.endLatLon()
             if (endPt != null) {
                 Spacer(Modifier.height(12.dp))
-                SoftAction("在地图打开终点位置", Modifier.fillMaxWidth(), primary = false) {
+                SoftAction("在地图打开终点位置", Modifier.fillMaxWidth()) {
                     openCarMap(ctx, endPt.first, endPt.second, prefMap, "行程终点")
                 }
             }

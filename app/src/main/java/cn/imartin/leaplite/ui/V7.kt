@@ -78,7 +78,7 @@ fun VIcon(res: Int, size: Int = 18, tint: Color = D.ink2, modifier: Modifier = M
 @Composable
 fun VCard(
     modifier: Modifier = Modifier,
-    pad: Int = 14,
+    pad: Int = 12,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(D.r)
@@ -116,7 +116,7 @@ fun CardHead(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(bottom = if (note == null) 8.dp else 10.dp)
+            .padding(bottom = if (note == null) 6.dp else 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {

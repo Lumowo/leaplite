@@ -53,7 +53,7 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
     val s = st.state
     // 手动检查时顶部给统一黑圈；判定结论走顶部结果条，由 MainActivity 统一渲染
     Screen(refreshing = st.loading) {
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
@@ -103,7 +103,7 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
         }
         Gap(8)
         // 检查项目
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("离车检查项", "${flags.count { it.value }} 项已开启")
             RemindRow("车门未锁", "解锁后一直没锁", R.drawable.ic_v_lock, flags["lock"] == true) { flip("lock", it) }
             RemindRow("车窗未关", "任一车窗未关到位", R.drawable.ic_v_window, flags["window"] == true) { flip("window", it) }
@@ -120,7 +120,6 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
                 title = if (st.loading) "正在检查…" else "现在检查一次",
                 sub = if (st.loading) "正在读取车况并判定" else "立即读一遍车况并判定",
                 icon = R.drawable.ic_v_refresh,
-                primary = false,
                 modifier = Modifier.weight(1f)
             ) { vm.checkAwayNow() }
             ActCard(
@@ -132,7 +131,7 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
         }
         Gap(8)
 
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead("判定与通知", note = "任一检查项异常即推送通知，恢复后自动消失")
             Text("离车等待", style = T.capM.copy(fontSize = 12.sp), color = D.ink2)
             Spacer(Modifier.height(8.dp))
@@ -177,7 +176,7 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
             }
         }
 
-        VCard(pad = 16) {
+        VCard(pad = 12) {
             CardHead(
                 "官方车辆消息与 OTA 推送",
                 trailing = "云端消息",
@@ -192,11 +191,11 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SoftAction("查看消息列表", Modifier.weight(1f), primary = false) {
+                SoftAction("查看消息列表", Modifier.weight(1f)) {
                     msgShow = true
                     loadMsgs()
                 }
-                SoftAction("立即检查新消息", Modifier.weight(1f), primary = false) {
+                SoftAction("立即检查新消息", Modifier.weight(1f)) {
                     mScope.launch {
                         val r = withContext(Dispatchers.IO) { runCatching { vm.repo.fetchCarMessages(1, 10) }.getOrNull() }
                         if (r != null && r.ok) {

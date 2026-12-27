@@ -45,7 +45,7 @@ fun NavToCarSection(s: CarState?, vm: MainViewModel) {
     var parsing by remember { mutableStateOf(false) }
     var pois by remember { mutableStateOf(vm.repo.store.savedPois()) }
 
-    VCard(pad = 16) {
+    VCard(pad = 12) {
         CardHead(
             "导航发送到车",
             trailing = "车机高德 · 零偏移",
@@ -107,7 +107,7 @@ fun NavToCarSection(s: CarState?, vm: MainViewModel) {
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SoftAction("保存常用", Modifier.weight(1f), primary = false) {
+                        SoftAction("保存常用", Modifier.weight(1f)) {
                             val spotName = r.name.ifBlank { "目的地 " + String.format(Locale.CHINA, "%.4f", r.lat) }
                             val dup = pois.any { kotlin.math.abs(it.lat - r.lat) < 0.00001 && kotlin.math.abs(it.lon - r.lon) < 0.00001 }
                             if (dup) {

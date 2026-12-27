@@ -64,7 +64,7 @@ fun CloudScheduleSection(st: Ui, vm: MainViewModel) {
         loading = false
     }
 
-    VCard(pad = 14) {
+    VCard(pad = 12) {
         CardHead(
             "车端定时计划",
             trailing = if (loading) "读取中…" else "刷新",

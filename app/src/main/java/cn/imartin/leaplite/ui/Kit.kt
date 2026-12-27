@@ -516,32 +516,29 @@ fun Seg(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
+/**
+ * 全站唯一的动作按钮：34dp 高、10dp 圆角、浅绿底（D.accentSoft）+ 墨绿字（D.accent）。
+ * 原来 Btn / SoftAction 分「实心 accent / 白底细边」两级，已统一成这一种外观，
+ * fill = false 时按钮不撑满整行（并排使用时由调用方给 weight 或宽度）。
+ */
 @Composable
-fun Btn(text: String, primary: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+fun Btn(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, fill: Boolean = true, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
     Box(
-        Modifier
-            .fillMaxWidth()
+        modifier
+            .then(if (fill) Modifier.fillMaxWidth() else Modifier)
+            .height(34.dp)
             .clip(shape)
-            .background(
-                when {
-                    !enabled -> D.bg
-                    primary -> D.accentSoft
-                    else -> D.bg
-                }
-            )
-            .pressable(enabled) { onClick() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .background(if (enabled) D.accentSoft else D.bg)
+            .pressable(enabled = enabled) { onClick() }
+            .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text,
-            style = T.capM.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
-            color = when {
-                !enabled -> D.ink3
-                primary -> D.accent
-                else -> D.ink2
-            }
+            style = T.capM.copy(fontSize = 13.sp, lineHeight = 17.sp),
+            color = if (enabled) D.accent else D.ink3,
+            maxLines = 1
         )
     }
 }
@@ -671,8 +668,8 @@ fun ConfirmDialog(
             Text(body, style = T.body, color = D.ink2)
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) { Btn(cancelText, primary = false) { onCancel() } }
-                Box(Modifier.weight(1f)) { Btn(okText, primary = true) { onOk() } }
+                Box(Modifier.weight(1f)) { Btn(cancelText) { onCancel() } }
+                Box(Modifier.weight(1f)) { Btn(okText) { onOk() } }
             }
         }
     }
@@ -700,30 +697,14 @@ internal fun MiniStep(text: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 /** 浅青柔和按钮（非突兀深绿实心）：用于本模块的主次操作。 */
+/** 宽度自适应的动作按钮：与 Btn 同一套外观，只是不撑满一行（并排两个时用）。 */
 @Composable
 internal fun SoftAction(
     text: String,
     modifier: Modifier = Modifier,
-    primary: Boolean = true,
     enabled: Boolean = true,
     onClick: () -> Unit
-) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (!enabled) D.bg else if (primary) D.accentSoft else D.card)
-            .border(1.dp, if (enabled && !primary) D.line else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(12.dp))
-            .pressable { if (enabled) onClick() }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            style = T.capM.copy(fontSize = 12.5.sp),
-            color = if (!enabled) D.ink3 else if (primary) D.accent else D.ink
-        )
-    }
-}
+) = Btn(text, modifier, enabled, fill = false, onClick = onClick)
 
 @Composable
 internal fun SoftInfoBox(label: String, value: String, modifier: Modifier = Modifier) {
