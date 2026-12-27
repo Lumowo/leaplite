@@ -33,8 +33,8 @@ android {
         applicationId = "cn.imartin.leaplite"
         minSdk = 26
         targetSdk = 35
-        versionCode = 70
-        versionName = "1.66"
+        versionCode = 71
+        versionName = "1.67"
         buildConfigField("String", "BUILD_TIME", "\"$buildStamp\"")
     }
 
