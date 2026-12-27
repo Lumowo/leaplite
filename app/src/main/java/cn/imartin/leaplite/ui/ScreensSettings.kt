@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -616,12 +617,15 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             DiagReportSection(st, vm)
             Spacer(Modifier.height(8.dp))
             // 磁贴不会自己出现在控制中心：Android 13+ 直接向系统请求添加，低版本只能给手动路径。
+            // 磁贴名在组合期先取好再带进点击回调：回调里的 ctx.getString 不跟随 Configuration，
+            // 系统语言或字号变了会拿到过期值（lint 的 LocalContextGetResourceValueCall 就是报这个）。
+            val tileLabel = stringResource(R.string.tile_lock)
             Btn("把「轻驭车锁」加到控制中心") {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     runCatching {
                         ctx.getSystemService(android.app.StatusBarManager::class.java)?.requestAddTileService(
                             android.content.ComponentName(ctx, cn.imartin.leaplite.svc.LockTileService::class.java),
-                            ctx.getString(R.string.tile_lock),
+                            tileLabel,
                             android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_v_lock),
                             ctx.mainExecutor
                         ) { code ->

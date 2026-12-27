@@ -13,11 +13,12 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $apk = Join-Path $proj "app\build\outputs\apk\release\app-release.apk"
 
-# 版本号直接读 build.gradle.kts，产物名跟着走；老的包顺手删掉，只留最新一个
+# 版本号直接读 build.gradle.kts，产物名跟着走。
+# 只覆盖同名的 轻驭-<版本>.apk，其他历史包一律不动——以前这里会把 轻驭-*.apk 全删掉，
+# 一旦版本号没升就连同上一版、上上版一起清空，误删风险太大。需要清理时手动删。
 $gradle = Get-Content -LiteralPath (Join-Path $proj "app\build.gradle.kts") -Raw
 $ver = [regex]::Match($gradle, 'versionName\s*=\s*"([^"]+)"').Groups[1].Value
 $outDir = Split-Path -Parent $proj
-Get-ChildItem -LiteralPath $outDir -Filter "轻驭-*.apk" -ErrorAction SilentlyContinue | Remove-Item -Force
 $dest = Join-Path $outDir "轻驭-$ver.apk"
 Copy-Item -LiteralPath $apk -Destination $dest -Force
 "APK: $dest  ($([math]::Round((Get-Item $apk).Length/1MB,2)) MB)"

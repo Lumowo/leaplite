@@ -60,6 +60,17 @@
 
 - versionCode 71 → 80，versionName 1.67 → 2.0.0。
 
+**发布后收尾（code 81，版本号仍是 2.0.0）**
+
+- 删掉 `proguard-rules.pro` 里 `-keep class cn.imartin.leaplite.data.** { *; }`：全项目核对过没有任何反射访问 data 包（`::class.java` 只出现在 `getSystemService`、`Intent`、`ComponentName`，JSON 全是字符串解析 + `optString` 手写取值），没有理由整包保留。包体因此少了 31.7 KB。
+- `build.ps1` 不再执行 `Get-ChildItem 轻驭-*.apk | Remove-Item -Force`：过去只要版本号没升，就把 E:\bc 下所有历史包连同上一版一起删光，现在只覆盖同名的 `轻驭-<版本>.apk`。
+- `themes.xml` 按 API 分层：`windowLightNavigationBar`（API 27）与 `enforceStatusBarContrast`/`enforceNavigationBarContrast`（API 29）从基础主题移到 `values-v27`、`values-v29`，基础项收进 `Base.AppTheme`，minSdk 26 的机型不再引用不存在的属性。
+- 通知发送前显式检查 `POST_NOTIFICATIONS`（33+），`alert` 与 `alertExtra` 各一处：过去只靠 `runCatching` 兜 `SecurityException`，lint 的 MissingPermission 无法识别，也看不出消息到底发没发。注意权限条件必须写在 `notify()` 调用点上，抽成辅助函数 lint 就不认了。
+- 控制中心的「把轻驭车锁加到控制中心」改用组合期取好的 `stringResource` 传磁贴名，不再在点击回调里 `ctx.getString`：回调里取资源不跟随 Configuration 变化。
+- `local.properties` 的盘符与反斜杠按 properties 规范转义（`E\:/...`），解析结果不变。
+- `LockTileService` 里 26~33 用的 `startActivityAndCollapse(Intent)` 补上 lint 检查名 `StartActivityAndCollapseDeprecated` 的抑制（原来只抑制了编译器的 `DEPRECATION`）。
+- `ScreensNav`、`ScreensPrep` 两处组合期读 `vm.st.value` 改成 `collectAsState`，跟着 StateFlow 自动重组。
+
 ## 1.67 - 相对 1.66 的一次累计升级
 
 从 1.66 发布到这里共 11 个提交、51 个文件改动：Kotlin 从 28 个文件 10622 行涨到 47 个文件 16609 行（净增 5987 行），安装包 1.33 MB → 1.77 MB。下面按「里面多了什么」分组。

@@ -1,5 +1,6 @@
 package cn.imartin.leaplite.svc
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,6 +9,8 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -82,7 +85,14 @@ object Notifier {
             .setAutoCancel(true)
             .setContentIntent(tap(ctx))
             .build()
-        runCatching { NotificationManagerCompat.from(ctx).notify(ID_ALERT, n) }
+        // 33 起发通知要 POST_NOTIFICATIONS。条件必须写在调用点上：
+        // lint 的 MissingPermission 不会跟进辅助函数内部的检查，抽出去照样报。
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching { NotificationManagerCompat.from(ctx).notify(ID_ALERT, n) }
+        }
     }
 
     fun clearAlert(ctx: Context) {
@@ -99,7 +109,12 @@ object Notifier {
             .setAutoCancel(true)
             .setContentIntent(tap(ctx))
             .build()
-        runCatching { NotificationManagerCompat.from(ctx).notify(id, n) }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching { NotificationManagerCompat.from(ctx).notify(id, n) }
+        }
     }
 }
 

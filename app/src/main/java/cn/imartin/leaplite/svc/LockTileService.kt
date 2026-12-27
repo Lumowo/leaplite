@@ -181,7 +181,9 @@ class LockTileService : TileService() {
             )
             startActivityAndCollapse(pi)
         } else {
-            @Suppress("DEPRECATION")
+            // 26~33 只有 Intent 重载可用；PendingIntent 版本在 34 以下会抛 NoSuchMethod。
+            // 这里的抑制 id 是 lint 检查名（StartActivityAndCollapseDeprecated），不是编译器警告名。
+            @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated")
             startActivityAndCollapse(i)
         }
     }

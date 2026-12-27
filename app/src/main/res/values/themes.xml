@@ -3,17 +3,22 @@
     <!--
       windowBackground 与系统栏过去是 #F2F2F4，比页面底色 #F7F5F3 暗两档，
       会在底部、顶部露出一条灰带。现在底色对齐页面，系统栏改成透明。
+
+      按 API 分层：windowLightNavigationBar 要 API 27，enforceStatusBarContrast /
+      enforceNavigationBarContrast 要 API 29，之前直接写在 bases 里，在 minSdk 26
+      的机型上会被 lint 判为 NewApi。现在基础项留在 Base.AppTheme，
+      27 / 29 各自在 values-v27、values-v29 覆盖 AppTheme。
     -->
-    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Base.AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#F7F5F3</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:enforceStatusBarContrast">false</item>
-        <item name="android:enforceNavigationBarContrast">false</item>
     </style>
+
+    <!-- API 26：没有 windowLightNavigationBar，导航栏图标跟随系统默认 -->
+    <style name="AppTheme" parent="Base.AppTheme" />
 
     <!-- 桌面小组件按下后拉起的透明页：看不见，只负责让 App 短暂进入前台，后台联网限制就不生效 -->
     <style name="AppTheme.Translucent">

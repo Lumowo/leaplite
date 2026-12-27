@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +46,8 @@ internal fun psFullHm(ts: Long): String = SimpleDateFormat("MM-dd HH:mm", Locale
 
 @Composable
 fun PreparePresetSection(s: CarState?, vm: MainViewModel) {
-    val vehicles = vm.st.value.vehicles
+    val st by vm.st.collectAsState()
+    val vehicles = st.vehicles
     val currentVehicle = vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: vehicles.firstOrNull()
     val canPrepareCar = cn.imartin.leaplite.data.CarModel.capabilities(currentVehicle, s).hasRight(360)
     var presets by remember { mutableStateOf(vm.repo.store.preparePresets()) }
