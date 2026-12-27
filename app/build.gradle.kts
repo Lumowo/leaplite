@@ -99,9 +99,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
-    // ---- 视觉层：矢量动效（充电脉冲）+ 图表（趋势曲线）----
-    // 骨架微光沿用 ScreensHome 里自写的 ShimmerBar，不再引入 shimmer 库。
-    implementation("com.airbnb.android:lottie-compose:6.7.1")
+    // ---- 视觉层：图表（趋势平滑曲线）----
+    // 骨架微光沿用 ScreensHome 里自写的静态占位条，不引入 shimmer 库；
+    // 脉冲动画已按"朴素"要求撤掉，Lottie 也不再需要。
     implementation("com.patrykandpatrick.vico:compose:3.4.0")
     implementation("com.patrykandpatrick.vico:compose-m3:3.4.0")
 }

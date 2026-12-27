@@ -102,46 +102,30 @@ fun VCard(
 }
 
 /**
- * 首页柔光卡：24dp 圆角、双层柔和投影、卡内极淡渐变，白天不描边。
+ * 首页卡：24dp 圆角、纯白面、一根极淡边线 + 一层很轻的投影。
+ * 朴素取向：不做卡内渐变、不做渐变描边、不加光晕，靠"白面 / 灰底 / 淡边线"三档就把层次分开。
  * 只在首页使用；其他页面继续用 [VCard]，避免一次改动波及全部界面。
- *
- * [hairline] 打开后收一圈斜向渐变发丝边（左上偏亮、右下偏暗），
- * 让白卡在浅色底上边缘更"立"，默认关闭，不影响已有调用方。
  */
 @Composable
 fun SoftCard(
     modifier: Modifier = Modifier,
     pad: Int = 18,
-    hairline: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(D.rHome)
     Column(
         modifier
             .fillMaxWidth()
-            .then(
-                if (D.isDark) Modifier
-                else Modifier
-                    .shadow(18.dp, shape, clip = false, ambientColor = D.softShade, spotColor = D.softShade)
-                    .shadow(2.dp, shape, clip = false, ambientColor = D.softShade2, spotColor = D.softShade2)
+            .shadow(
+                6.dp,
+                shape,
+                clip = false,
+                ambientColor = D.softShade,
+                spotColor = D.softShade
             )
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(D.cardHi, D.cardLo)))
-            .then(
-                when {
-                    hairline -> Modifier.border(
-                        1.dp,
-                        Brush.linearGradient(
-                            0f to Color.White.copy(alpha = if (D.isDark) 0.16f else 0.90f),
-                            0.5f to D.line.copy(alpha = if (D.isDark) 0.55f else 0.75f),
-                            1f to Color.Black.copy(alpha = if (D.isDark) 0.22f else 0.045f)
-                        ),
-                        shape
-                    )
-                    D.isDark -> Modifier.border(1.dp, D.line, shape)
-                    else -> Modifier
-                }
-            )
+            .background(D.card)
+            .border(1.dp, D.line.copy(alpha = if (D.isDark) 1f else 0.55f), shape)
             .padding(pad.dp)
     ) { content() }
 }
@@ -544,7 +528,7 @@ fun MiniGrid(
 
 data class StripSpec(val icon: Int, val text: String, val ok: Boolean)
 
-/** 状态条：四个药丸胶囊横排，正常态为浮起的白胶囊，异常态退到浅槽里。 */
+/** 状态条：四格等宽小胶囊，正常态白面细边，异常态退到浅槽里。朴素版不投影。 */
 @Composable
 fun StatusStrip(items: List<StripSpec>, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -553,22 +537,13 @@ fun StatusStrip(items: List<StripSpec>, modifier: Modifier = Modifier) {
             Row(
                 Modifier
                     .weight(1f)
-                    .then(
-                        if (D.isDark) Modifier
-                        else Modifier.shadow(
-                            7.dp,
-                            shape,
-                            clip = false,
-                            ambientColor = D.softShade,
-                            spotColor = D.softShade
-                        )
-                    )
                     .clip(shape)
                     .then(
-                        if (item.ok) Modifier.background(Brush.verticalGradient(listOf(D.cardHi, D.cardLo)))
+                        if (item.ok) Modifier
+                            .background(D.card)
+                            .border(1.dp, D.line.copy(alpha = if (D.isDark) 1f else 0.55f), shape)
                         else Modifier.background(D.trackBg)
                     )
-                    .then(if (D.isDark) Modifier.border(1.dp, D.line, shape) else Modifier)
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically

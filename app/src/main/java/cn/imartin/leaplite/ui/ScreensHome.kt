@@ -1,13 +1,6 @@
 package cn.imartin.leaplite.ui
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,9 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.ContentScale
@@ -167,15 +157,9 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             Box(
                 Modifier
                     .size(36.dp)
-                    .shadow(
-                        8.dp,
-                        CircleShape,
-                        clip = false,
-                        ambientColor = D.softShade,
-                        spotColor = D.softShade
-                    )
                     .clip(CircleShape)
-                    .background(D.cardHi)
+                    .background(D.card)
+                    .border(1.dp, D.line.copy(alpha = 0.7f), CircleShape)
                     .pressable { go("location") },
                 contentAlignment = Alignment.Center
             ) { VIcon(R.drawable.ic_v_pin, 18, D.ink2) }
@@ -190,7 +174,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         Gap(12)
 
         // 电量与续航（玻璃卡：背后色晕被真实模糊 + 渐变描边）
-        SoftCard(pad = 18, hairline = true) {
+        SoftCard(pad = 18) {
             HomeTitle("电量与续航")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(
@@ -242,30 +226,13 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                     HeroStat(R.drawable.ic_v_gauge, n0(s?.speed), "km/h", "当前车速", loading = s == null)
                 }
                 Spacer(Modifier.width(6.dp))
-                // 车侧线稿：底下垫一层柔光，充电时再叠一圈呼吸脉冲，让 2D 图不再像"贴上去的"
-                Box(Modifier.width(86.dp).height(52.dp), contentAlignment = Alignment.Center) {
-                    if (s?.charging == true) {
-                        PulseRing(Modifier.size(50.dp))
-                    }
-                    Box(
-                        Modifier
-                            .width(70.dp)
-                            .height(26.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(D.glow, D.glow2),
-                                    radius = 160f
-                                )
-                            )
-                    )
-                    Image(
-                        painter = painterResource(R.drawable.car_side),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.width(86.dp).height(52.dp)
-                    )
-                }
+                // 车侧线稿：朴素版不再垫光晕、不再叠脉冲，只让线稿自己站住
+                Image(
+                    painter = painterResource(R.drawable.car_side),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.width(86.dp).height(52.dp)
+                )
             }
         }
         Gap(9)
@@ -346,6 +313,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 icon = if (locked) R.drawable.ic_v_lock else R.drawable.ic_v_unlock,
                 btnText = if (locked) "解锁" else "上锁",
                 btnIcon = if (locked) R.drawable.ic_v_unlock else R.drawable.ic_v_lock,
+                primary = true,
                 modifier = Modifier.weight(1f)
             ) { if (locked) vm.unlock() else vm.lock() }
             HomeActionCard(
@@ -371,7 +339,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             .filter { it in supportedQuickIds }
             .take(4)
         if (quick.isNotEmpty()) {
-            SoftCard(pad = 18, hairline = true) {
+            SoftCard(pad = 18) {
                 HomeTitle("快捷操作")
                 Row(
                     Modifier.fillMaxWidth(),
@@ -544,30 +512,14 @@ private fun HeroStat(
     }
 }
 
-/** 加载骨架：一段会缓慢扫光的浅色长条，替代"直接跳出数字"。 */
+/** 加载骨架：一条静态浅灰占位，替代"直接跳出数字"；朴素版不做扫光。 */
 @Composable
 private fun ShimmerBar(width: Int = 52, height: Int = 15) {
-    val tr = rememberInfiniteTransition(label = "skeleton")
-    val shift by tr.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "skeletonShift"
-    )
     Box(
         Modifier
             .size(width.dp, height.dp)
             .clip(RoundedCornerShape(6.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(D.trackBg, D.line.copy(alpha = 0.9f), D.trackBg),
-                    start = Offset(shift * 120f - 60f, 0f),
-                    end = Offset(shift * 120f + 20f, 40f)
-                )
-            )
+            .background(D.trackBg)
     )
 }
 
@@ -622,9 +574,8 @@ private fun QuickLineItem(
         Box(
             Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Brush.verticalGradient(listOf(D.cardHi, D.accentSoft)))
-                .border(1.dp, D.accent.copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
+                .clip(RoundedCornerShape(12.dp))
+                .background(D.accentSoft),
             contentAlignment = Alignment.Center
         ) {
             VIcon(icon, 20, D.accent)
@@ -646,6 +597,7 @@ private fun HomeActionCard(
     icon: Int,
     btnText: String,
     btnIcon: Int = icon,
+    primary: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -671,25 +623,36 @@ private fun HomeActionCard(
             maxLines = 1
         )
         Spacer(Modifier.height(13.dp))
-        // 按钮保持浅色：极淡渐变底 + 细描边 + 墨绿字，状态切换时淡入淡出
+        // 按钮两级制：主操作用实心墨绿（一处强调即可），其余用白底细边。
+        // 不用渐变填充、不用半透明描边——浅底上那种填色会显脏、也会被当成"失真"。
+        val solid = primary
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(42.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Brush.verticalGradient(listOf(D.cardHi, D.accentSoft)))
-                .border(1.dp, D.accent.copy(alpha = 0.22f), RoundedCornerShape(50))
-                .pressable { onClick() },
+                .height(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (solid) D.accent else D.card)
+                .border(
+                    1.dp,
+                    if (solid) Color.Transparent else D.line.copy(alpha = 0.9f),
+                    RoundedCornerShape(12.dp)
+                )
+                .pressable(dim = false) { onClick() },
             contentAlignment = Alignment.Center
         ) {
             Crossfade(targetState = btnText, label = "actionBtn") { shown ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    VIcon(btnIcon, 15, D.accent)
+                    VIcon(btnIcon, 15, if (solid) Color.White else D.accent)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         shown,
-                        style = T.capM.copy(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.3.sp),
-                        color = D.accent,
+                        style = T.capM.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 19.sp,
+                            letterSpacing = 0.3.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = if (solid) Color.White else D.ink,
                         maxLines = 1
                     )
                 }
@@ -705,13 +668,8 @@ private fun WinChip(text: String, modifier: Modifier = Modifier, selected: Boole
         modifier
             .fillMaxHeight()
             .clip(shape)
-            .then(
-                if (selected) Modifier.shadow(
-                    3.dp, shape, clip = false,
-                    ambientColor = D.shadowSoft, spotColor = D.shadowSoft
-                ) else Modifier
-            )
             .background(if (selected) D.card else Color.Transparent)
+            .then(if (selected) Modifier.border(1.dp, D.line.copy(alpha = 0.7f), shape) else Modifier)
             .pressable { onClick() },
         contentAlignment = Alignment.Center
     ) {

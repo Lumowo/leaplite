@@ -369,17 +369,17 @@ fun FitText(
  * 晨雾这一套是静态、克制的，Material 的大涟漪会显得脏。
  */
 @Composable
-fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+fun Modifier.pressable(dim: Boolean = true, enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    // 按下反馈要看得见：缩一点 + 压暗一点，点哪儿都有回应
+    // 按下反馈要看得见：缩一点；需要时再压暗（实心/带边按钮只缩，压暗会显脏、像失真）
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.955f else 1f,
         animationSpec = tween(110),
         label = "press"
     )
-    val dim by animateFloatAsState(
-        targetValue = if (pressed) 0.72f else 1f,
+    val dimAlpha by animateFloatAsState(
+        targetValue = if (pressed && dim) 0.72f else 1f,
         animationSpec = tween(110),
         label = "pressDim"
     )
@@ -387,7 +387,7 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier {
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
-            alpha = dim
+            alpha = dimAlpha
         }
         .clickable(
             interactionSource = src,
