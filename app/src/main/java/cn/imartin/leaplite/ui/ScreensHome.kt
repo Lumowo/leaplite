@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -215,11 +216,12 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                     HeroStat(R.drawable.ic_v_gauge, n0(s?.speed), "km/h", "当前车速", loading = s == null)
                 }
                 Spacer(Modifier.width(6.dp))
-                // 车侧线稿：朴素版不再垫光晕、不再叠脉冲，只让线稿自己站住
+                // 车侧线稿：45° 前视三分之四视角的矢量图，用主题灰染色，换配色/明暗会跟着变
                 Image(
-                    painter = painterResource(R.drawable.car_side),
+                    painter = painterResource(R.drawable.ic_car_quarter),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(D.ink2),
                     modifier = Modifier.width(86.dp).height(52.dp)
                 )
             }
@@ -680,9 +682,10 @@ fun MoreScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 }
                 Spacer(Modifier.width(6.dp))
                 Image(
-                    painter = painterResource(R.drawable.car_side),
+                    painter = painterResource(R.drawable.ic_car_quarter),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(D.ink2),
                     modifier = Modifier.width(118.dp).height(69.dp)
                 )
             }
