@@ -591,26 +591,23 @@ private fun HomeActionCard(
             maxLines = 1
         )
         Spacer(Modifier.height(10.dp))
-        // 按钮两级制：主操作用实心墨绿（一处强调即可），其余用白底细边。
+        // 按钮两级制：主操作与充电页"开始充电"同色（D.accentSoft 底 + D.accent 字），其余白底细边。
         // 不用渐变填充、不用半透明描边——浅底上那种填色会显脏、也会被当成"失真"。
-        val solid = primary
+        val filled = primary
+        val btnShape = RoundedCornerShape(10.dp)
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (solid) D.accent else D.card)
-                .border(
-                    1.dp,
-                    if (solid) Color.Transparent else D.line.copy(alpha = 0.9f),
-                    RoundedCornerShape(10.dp)
-                )
+                .clip(btnShape)
+                .background(if (filled) D.accentSoft else D.card)
+                .border(1.dp, if (filled) Color.Transparent else D.line.copy(alpha = 0.9f), btnShape)
                 .pressable(dim = false) { onClick() },
             contentAlignment = Alignment.Center
         ) {
             Crossfade(targetState = btnText, label = "actionBtn") { shown ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    VIcon(btnIcon, 15, if (solid) Color.White else D.accent)
+                    VIcon(btnIcon, 15, D.accent)
                     Spacer(Modifier.width(6.dp))
                     Text(
                         shown,
@@ -620,7 +617,7 @@ private fun HomeActionCard(
                             letterSpacing = 0.3.sp,
                             fontWeight = FontWeight.Medium
                         ),
-                        color = if (solid) Color.White else D.ink,
+                        color = if (filled) D.accent else D.ink,
                         maxLines = 1
                     )
                 }
