@@ -241,9 +241,9 @@ internal fun DayDetailDialog(
                                                 }.onSuccess {
                                                     localTrips = Ledger.tripsBetween(ctx, vin, day.startTs, day.endTs)
                                                     undoState = cn.imartin.leaplite.data.TripEnergyStore.hasUndo(ctx, vin)
-                                                    android.widget.Toast.makeText(ctx, "已与上一趟合并，点下方「撤销上次行程合并」可还原", android.widget.Toast.LENGTH_SHORT).show()
+                                                    tip(ctx, "已与上一趟合并，点下方「撤销上次行程合并」可还原")
                                                 }.onFailure {
-                                                    android.widget.Toast.makeText(ctx, it.message ?: "合并失败", android.widget.Toast.LENGTH_SHORT).show()
+                                                    tip(ctx, it.message ?: "合并失败")
                                                 }
                                             }
                                         }.padding(start = 8.dp, top = 4.dp, bottom = 2.dp)
@@ -273,7 +273,7 @@ internal fun DayDetailDialog(
                         attempt == 0 -> "本区间行程暂无待补拉的电量消耗，或均已同步"
                         else -> repo.lastTripEcHint.ifBlank { "云端暂未返回本区间行程的官方分项" }
                     }
-                    android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+                    tip(ctx, msg, long = true)
                 }
             }
             if (undoState) {
@@ -285,9 +285,9 @@ internal fun DayDetailDialog(
                         localTrips = Ledger.tripsBetween(ctx, vin, day.startTs, day.endTs)
                         undoState = cn.imartin.leaplite.data.TripEnergyStore.hasUndo(ctx, vin)
                         openTripForDay = null
-                        android.widget.Toast.makeText(ctx, "已还原被合并的两趟行程", android.widget.Toast.LENGTH_SHORT).show()
+                        tip(ctx, "已还原被合并的两趟行程")
                     } else {
-                        android.widget.Toast.makeText(ctx, "没有可撤销的合并记录", android.widget.Toast.LENGTH_SHORT).show()
+                        tip(ctx, "没有可撤销的合并记录")
                     }
                 }
             }

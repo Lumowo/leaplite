@@ -9,10 +9,10 @@ import android.os.Handler
 import android.os.Looper
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import android.widget.Toast
 import cn.imartin.leaplite.R
 import cn.imartin.leaplite.data.Ledger
 import cn.imartin.leaplite.data.Repo
+import cn.imartin.leaplite.ui.tip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -94,7 +94,7 @@ class LockTileService : TileService() {
     }
 
     private fun toast(text: String) {
-        runCatching { Toast.makeText(applicationContext, text, Toast.LENGTH_SHORT).show() }
+        tip(applicationContext, text)
     }
 
     override fun onClick() {

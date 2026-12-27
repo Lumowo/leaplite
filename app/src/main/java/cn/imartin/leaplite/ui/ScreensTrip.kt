@@ -158,10 +158,10 @@ fun TripTrackDialog(trip: TripRecord, packKwh: Double, onClose: () -> Unit) {
                         if (ec != null) {
                             cn.imartin.leaplite.data.TripEnergyStore.putEc(ctx, repo.vin(), trip.startTs, ec)
                             localEc = ec
-                            android.widget.Toast.makeText(ctx, "已获取本趟官方能耗分项", android.widget.Toast.LENGTH_SHORT).show()
+                            tip(ctx, "已获取本趟官方能耗分项")
                         } else {
                             val hint = repo.lastTripEcHint.ifBlank { "云端暂未返回本趟能耗分项，已保留电量差估算" }
-                            android.widget.Toast.makeText(ctx, hint, android.widget.Toast.LENGTH_LONG).show()
+                            tip(ctx, hint, long = true)
                         }
                     }
                 }
