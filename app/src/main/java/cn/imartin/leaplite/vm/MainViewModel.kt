@@ -45,6 +45,10 @@ data class Ui(
     val history: List<Sample> = emptyList(),
     val themeMode: Int = 0,
     val dark: Boolean = false,
+    /** 配色下标，见 ui/Palettes.all */
+    val palette: Int = 0,
+    /** 桌面图标是否跟随配色 */
+    val iconFollowPalette: Boolean = false,
     /** 电池预热：现在跟着车端真实加热状态走（有功率或车端标记加热中就是开） */
     val ptcOn: Boolean = false,
     /** 刚发过"停止预热"，但车端还在加热：用来提示关不掉 */
@@ -127,7 +131,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             autoCheckUpdate = repo.store.autoCheckUpdate,
             recentErrors = parseRecentErrors(repo.store.recentErrors),
             carAlias = repo.store.carAlias(repo.vin()),
-            boostUntil = repo.store.boostUntil
+            boostUntil = repo.store.boostUntil,
+            palette = cn.imartin.leaplite.ui.Palettes.clamp(repo.store.palette),
+            iconFollowPalette = repo.store.iconFollowPalette
         )
     )
     val st = _st.asStateFlow()
@@ -139,12 +145,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 0 跟随系统 / 1 白天 / 2 黑夜 */
     fun setTheme(mode: Int) = applyTheme(mode, notify = true)
 
+    /** 换配色：只动强调色与中性色族，不动明暗 */
+    fun setPalette(index: Int) {
+        val i = cn.imartin.leaplite.ui.Palettes.clamp(index)
+        repo.store.palette = i
+        applyTheme(repo.store.themeMode, notify = false)
+        _st.update { it.copy(palette = i) }
+        say("配色 → " + cn.imartin.leaplite.ui.Palettes.of(i).label)
+        op("setting", "配色 → " + cn.imartin.leaplite.ui.Palettes.of(i).label, 1)
+        cn.imartin.leaplite.svc.WidgetUpdate.push(getApplication())
+        if (repo.store.iconFollowPalette) {
+            runCatching { cn.imartin.leaplite.svc.IconSwitcher.apply(getApplication(), i) }
+        }
+    }
+
+    /** 桌面图标是否跟随配色：默认关，开了才去切 activity-alias */
+    fun setIconFollowPalette(on: Boolean) {
+        repo.store.iconFollowPalette = on
+        _st.update { it.copy(iconFollowPalette = on) }
+        if (on) {
+            runCatching { cn.imartin.leaplite.svc.IconSwitcher.apply(getApplication(), repo.store.palette) }
+            say("桌面图标会跟随配色；切换后如果桌面图标不见了，从应用抽屉重新拖一个")
+        } else {
+            // 关掉就把图标收回到默认那套：否则它会停在最后选中的配色上，开关和桌面图标对不上
+            runCatching { cn.imartin.leaplite.svc.IconSwitcher.resetToDefault(getApplication()) }
+            say("桌面图标已固定为默认图标，不再跟随配色")
+        }
+        op("setting", "图标跟随配色 → " + if (on) "开" else "关", 1)
+    }
+
     private fun applyTheme(mode: Int, notify: Boolean) {
         val m = mode.coerceIn(0, 2)
         repo.store.themeMode = m
         val dark = resolveDark(getApplication(), m)
-        cn.imartin.leaplite.ui.D.apply(dark)
-        _st.update { it.copy(themeMode = m, dark = dark) }
+        cn.imartin.leaplite.ui.D.apply(dark, repo.store.palette)
+        _st.update { it.copy(themeMode = m, dark = dark, palette = cn.imartin.leaplite.ui.Palettes.clamp(repo.store.palette)) }
         if (notify) {
             say(if (m == 2) "已切到黑夜" else if (m == 1) "已切到白天" else "跟随系统明暗")
             op("setting", "主题 → " + if (m == 2) "黑夜" else if (m == 1) "白天" else "跟随系统", 1)

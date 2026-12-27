@@ -158,7 +158,12 @@ class MainActivity : ComponentActivity() {
         // 主题必须在首帧之前定好，否则会先闪一下浅色
         runCatching {
             val store = cn.imartin.leaplite.data.Repo.get(this).store
-            D.apply(normalizeMode(store.themeMode))
+            D.apply(normalizeMode(store.themeMode), store.palette)
+            // 图标是系统的组件开关，不是我们的数据，升级、清数据、手动改设置都可能让它和配色脱节。
+            // 每次冷启动对一次齐；IconSwitcher 会先比较现状，没有变化就不调系统接口。
+            if (store.iconFollowPalette) {
+                cn.imartin.leaplite.svc.IconSwitcher.apply(this, store.palette)
+            }
         }
         routeExtra.value = intent?.getStringExtra("route")
         setContent {

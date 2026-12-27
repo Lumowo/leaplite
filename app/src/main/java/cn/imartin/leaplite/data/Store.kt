@@ -142,6 +142,16 @@ class Store(ctx: Context) {
         get() = sp.getInt("themeMode", 0)
         set(v) = sp.edit().putInt("themeMode", v).apply()
 
+    /** 配色下标，见 ui/Palettes.all；默认焦糖棕 */
+    var palette: Int
+        get() = sp.getInt("palette", cn.imartin.leaplite.ui.Palettes.DEFAULT)
+        set(v) = sp.edit().putInt("palette", v).apply()
+
+    /** 桌面图标是否跟随配色（activity-alias 切换，默认不跟随） */
+    var iconFollowPalette: Boolean
+        get() = sp.getBoolean("iconFollowPalette", false)
+        set(v) = sp.edit().putBoolean("iconFollowPalette", v).apply()
+
     var chargeTarget: Int
         get() = sp.getInt("chargeTarget", 80)
         set(v) = sp.edit().putInt("chargeTarget", v).apply()
@@ -329,6 +339,7 @@ class Store(ctx: Context) {
     fun resetPrefsToDefaults() {
         sp.edit()
             .putInt("themeMode", 0)
+            .putInt("palette", cn.imartin.leaplite.ui.Palettes.DEFAULT)
             .putFloat("packKwh", 70f)
             .putFloat("priceYuan", 0.6f)
             .putString("quickActions", "find,climate,remind")

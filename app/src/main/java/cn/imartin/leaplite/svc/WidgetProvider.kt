@@ -13,6 +13,7 @@ import cn.imartin.leaplite.R
 import cn.imartin.leaplite.data.Ledger
 import cn.imartin.leaplite.data.Repo
 import cn.imartin.leaplite.ui.agoText
+import cn.imartin.leaplite.ui.Palettes
 import cn.imartin.leaplite.ui.resolveDark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -115,17 +116,24 @@ class WidgetProvider : AppWidgetProvider() {
             val now = System.currentTimeMillis()
             val flash = store.wMsg.isNotEmpty() && now - store.wMsgAt < MSG_MS
             val ink = if (dark) 0xFFA3A3AA.toInt() else 0xFF6C6C73.toInt()
+            // 桌面件是 RemoteViews，走不了 Compose 的 D token：强调色（那行字、车型标签文字、
+            // 主键的色块）要在代码里按当前配色补一份。中性格子和描边仍走固定的中性资源，
+            // 所以换色只需要额外准备主键色块的 shape，不必把整套 drawable 复制五遍。
+            val spec = Palettes.of(store.palette)
+            val accentInt = (if (dark) spec.nightAccent else spec.dayAccent).toInt()
+            v.setInt(R.id.w_lock, "setBackgroundResource", primaryTile(dark, store.palette))
+            v.setTextColor(R.id.w_car, accentInt)
             val age = if (store.wUpdated > 0) now - store.wUpdated else -1L
             val timeText: String
             val timeColor: Int
             when {
                 flash -> {
                     timeText = store.wMsg
-                    timeColor = if (store.wMsgBad) 0xFFB3261E.toInt() else 0xFF0F766E.toInt()
+                    timeColor = if (store.wMsgBad) 0xFFB3261E.toInt() else accentInt
                 }
                 store.wCharging && store.wKw > 0f -> {
                     timeText = String.format(Locale.CHINA, "充电 %.1f kW", store.wKw)
-                    timeColor = 0xFF0F766E.toInt()
+                    timeColor = accentInt
                 }
                 store.wUpdated <= 0 -> {
                     timeText = "—"
@@ -178,6 +186,18 @@ class WidgetProvider : AppWidgetProvider() {
 
         private fun boltIcon(dark: Boolean) =
             if (dark) R.drawable.ic_w_bolt_lt else R.drawable.ic_w_bolt_ink
+
+        /**
+         * 主键（上锁）那块色块的底。RemoteViews 不能设圆角和填充色，只能换整张 shape，
+         * 于是每套配色各备一张，默认那套（焦糖棕）沿用原有的两张，不多存重复文件。
+         */
+        private fun primaryTile(dark: Boolean, palette: Int): Int = when (palette) {
+            1 -> if (dark) R.drawable.widget_tile_primary_p1d else R.drawable.widget_tile_primary_p1
+            2 -> if (dark) R.drawable.widget_tile_primary_p2d else R.drawable.widget_tile_primary_p2
+            3 -> if (dark) R.drawable.widget_tile_primary_p3d else R.drawable.widget_tile_primary_p3
+            4 -> if (dark) R.drawable.widget_tile_primary_p4d else R.drawable.widget_tile_primary_p4
+            else -> if (dark) R.drawable.widget_tile_primary_dark else R.drawable.widget_tile_primary
+        }
 
         /**
          * 六个按钮不再走后台广播，而是拉起透明页 WidgetRunActivity 把 App 顶到前台再发指令：

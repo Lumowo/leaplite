@@ -140,7 +140,7 @@ class WidgetRunActivity : Activity() {
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                background = roundBg(0xFF0F766E.toInt(), 12)
+                background = roundBg(0xFF8A4A22.toInt(), 12)
                 setOnClickListener {
                     confirmShowing = false
                     shrink()

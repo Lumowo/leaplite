@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -300,6 +301,61 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                 style = T.cap.copy(fontSize = 11.sp, lineHeight = 16.sp),
                 color = D.ink3
             )
+
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+            Spacer(Modifier.height(12.dp))
+            Text("配色", style = T.capM.copy(fontSize = 12.sp), color = D.ink2)
+            Spacer(Modifier.height(9.dp))
+            // 色点用各自主题自己的强调色，所以站在当前配色里也能看出别的主题长什么样
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Palettes.all.forEachIndexed { i, p ->
+                    val on = i == st.palette
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .pressable { vm.setPalette(i) }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (on) Modifier.border(2.dp, D.ink.copy(alpha = 0.55f), CircleShape)
+                                    else Modifier.border(1.dp, D.line, CircleShape)
+                                )
+                                .padding(4.dp)
+                                .clip(CircleShape)
+                                .background(Color(if (st.dark) p.nightAccent else p.dayAccent))
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            p.label,
+                            style = T.micro.copy(fontSize = 9.5.sp, letterSpacing = 0.sp),
+                            color = if (on) D.ink else D.ink3,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("桌面图标也跟随配色", style = T.capM.copy(fontSize = 12.sp), color = D.ink2)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (st.iconFollowPalette) "切换主题后图标会重建，可能需要从抽屉重新拖到桌面"
+                        else "默认关：图标固定，只有 App 内颜色变",
+                        style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp),
+                        color = D.ink3
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                PillToggle(checked = st.iconFollowPalette) { vm.setIconFollowPalette(it) }
+            }
         }
 
         Gap(8)
