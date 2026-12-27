@@ -849,7 +849,7 @@ fun DvrCorrectScreen(vm: MainViewModel) {
                     val dur = (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L
                     mmr.release()
                     val name = uri.lastPathSegment?.substringAfterLast('/') ?: "记录仪录像"
-                    arrayOf(target, w.toString(), h.toString(), dur.toString(), name)
+                    arrayOf<Any?>(target, w.toString(), h.toString(), dur.toString(), name)
                 } catch (t: Throwable) {
                     null
                 }

@@ -8,7 +8,7 @@ $env:GRADLE_USER_HOME = "E:\envs\.gradle"
 $proj = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 $task = if ($Clean) { "clean" } else { "assembleRelease" }
-& "E:\envs\gradle-8.9\bin\gradle.bat" -p $proj $task --console=plain
+& "E:\envs\gradle-9.6.1\bin\gradle.bat" -p $proj $task --console=plain
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $apk = Join-Path $proj "app\build\outputs\apk\release\app-release.apk"

@@ -300,7 +300,7 @@ object Ledger {
             val d = db(ctx)
             d.execSQL(
                 "INSERT OR REPLACE INTO day(vin,d,odo,soc,ts) VALUES(?,?,?,?,?)",
-                arrayOf(vin, day, odo, soc ?: -1.0, now)
+                arrayOf<Any?>(vin, day, odo, soc ?: -1.0, now)
             )
             if (soc != null && soc >= 0.0) {
                 // 相邻两次都充电、且 2 分钟内 SOC 没动，就不重复写，避免曲线被压平
@@ -313,10 +313,10 @@ object Ledger {
                 if (!skip) {
                     d.execSQL(
                         "INSERT OR REPLACE INTO snap(vin,ts,soc,charging,kw) VALUES(?,?,?,?,?)",
-                        arrayOf(vin, now, soc, if (charging) 1 else 0, kw ?: 0.0)
+                        arrayOf<Any?>(vin, now, soc, if (charging) 1 else 0, kw ?: 0.0)
                     )
                     // 只留 180 天，别让一个后台轮询把库撑大
-                    d.execSQL("DELETE FROM snap WHERE vin=? AND ts < ?", arrayOf(vin, now - 180L * 86400_000L))
+                    d.execSQL("DELETE FROM snap WHERE vin=? AND ts < ?", arrayOf<Any?>(vin, now - 180L * 86400_000L))
                 }
             }
         }

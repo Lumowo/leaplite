@@ -1,10 +1,9 @@
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Properties
-
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // 签名信息不进仓库：从 local.properties（已被 .gitignore 忽略）或环境变量读取。
@@ -25,7 +24,8 @@ val canSign = ksFile != null && ksStorePass != null && ksAlias != null && ksKeyP
 
 android {
     namespace = "cn.imartin.leaplite"
-    compileSdk = 35
+    compileSdk = 37
+    compileSdkMinor = 2
 
     val buildStamp: String = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
 
@@ -35,8 +35,12 @@ android {
         targetSdk = 35
         versionCode = 70
         versionName = "1.66"
-        resourceConfigurations += setOf("zh", "en")
         buildConfigField("String", "BUILD_TIME", "\"$buildStamp\"")
+    }
+
+    androidResources {
+        // AGP 9 起 resourceConfigurations 被 localeFilters 取代
+        localeFilters += listOf("zh", "en")
     }
 
     signingConfigs {
@@ -66,31 +70,32 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
     }
 }
 
+kotlin {
+    compilerOptions {
+        // 内置 Kotlin 下默认跟随 compileOptions.targetCompatibility，此处显式写明便于阅读
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
 dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.activity:activity-compose:1.9.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
-    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
