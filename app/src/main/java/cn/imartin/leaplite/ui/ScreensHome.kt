@@ -135,6 +135,9 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
     val stale = st.updatedAt > 0 && now - st.updatedAt > 3 * 60_000L
     val week = Sample.within(st.history, 7, now)
     val series = Sample.dailySoc(week, 7, now)
+    // 首页玻璃材质：背景色晕与玻璃卡共用一个 Haze 状态
+    val haze = rememberHomeHaze()
+    HomeShell(haze) {
     Screen(onRefresh = { vm.refresh(report = true) }, refreshing = st.loading) {
         // 头部：车标 + 车型/状态，右侧定位；底部一条发丝线做分区
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -189,8 +192,8 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
         )
         Gap(12)
 
-        // 电量与续航（柔光卡：细环 + 三指标 + 车线稿带柔光）
-        SoftCard(pad = 18) {
+        // 电量与续航（玻璃卡：背后色晕被真实模糊 + 渐变描边）
+        GlassCard(haze, pad = 18) {
             HomeTitle("电量与续航")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RingGauge(
@@ -242,8 +245,11 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                     HeroStat(R.drawable.ic_v_gauge, n0(s?.speed), "km/h", "当前车速", loading = s == null)
                 }
                 Spacer(Modifier.width(6.dp))
-                // 车侧线稿：底下垫一层柔光，让 2D 图不再像"贴上去的"
+                // 车侧线稿：底下垫一层柔光，充电时再叠一圈呼吸脉冲，让 2D 图不再像"贴上去的"
                 Box(Modifier.width(86.dp).height(52.dp), contentAlignment = Alignment.Center) {
+                    if (s?.charging == true) {
+                        PulseRing(Modifier.size(50.dp))
+                    }
                     Box(
                         Modifier
                             .width(70.dp)
@@ -368,7 +374,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
             .filter { it in supportedQuickIds }
             .take(4)
         if (quick.isNotEmpty()) {
-            SoftCard(pad = 18) {
+            GlassCard(haze, pad = 18) {
                 HomeTitle("快捷操作")
                 Row(
                     Modifier.fillMaxWidth(),
@@ -397,7 +403,10 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                     color = D.ink3
                 )
             } else {
-                SparkArea(series.map { it.second }, D.accent, height = 88, floor = 0f)
+                HomeTrendChart(
+                    series.map { it.second },
+                    Modifier.fillMaxWidth().height(88.dp)
+                )
                 XRow(series.map { it.first })
             }
         }
@@ -450,6 +459,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 CarToggle("sunshade", (s?.sunshade ?: 0) > 50) { vm.sunshade(it) }
             }
         }
+    }
     }
 }
 
