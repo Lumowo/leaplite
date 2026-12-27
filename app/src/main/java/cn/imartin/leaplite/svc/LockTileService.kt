@@ -69,7 +69,7 @@ class LockTileService : TileService() {
             Notifier.alert(ctx, "还不能车控", "先打开轻驭登录并设置 4 位操作密码")
             return
         }
-        setBusy(if (repo.store.wLocked) "同步车况…" else "上锁中…")
+        setBusy("同步车况…")
         scope.launch {
             // 读不到就返回 null，下面按缓存兜底
             val live = runCatching { repo.state() }.getOrNull()
@@ -82,7 +82,8 @@ class LockTileService : TileService() {
                 }
                 return@launch
             }
-            send(repo, unlock = !locked)
+            // 已上锁 → 解锁；未上锁 → 上锁。这里别取反，取反了就成了"锁的再锁、开的再开"
+            send(repo, unlock = locked)
         }
     }
 
@@ -96,6 +97,9 @@ class LockTileService : TileService() {
                 repo.cmd(110, mapOf("value" to "lock"), "已上锁")
             }
             Ledger.op(ctx, repo.vin(), "cmd", "磁贴·$name", 1, msg)
+            // 指令成功了就把缓存状态写回：不写的话磁贴和小组件会一直显示旧状态，
+            // 下一次点击又按旧状态判断，就会连点十次都是同一个动作
+            repo.store.wLocked = !unlock
             repo.store.wMsg = msg.ifEmpty { "已$name" }
             repo.store.wMsgBad = false
             repo.store.wMsgAt = System.currentTimeMillis()
