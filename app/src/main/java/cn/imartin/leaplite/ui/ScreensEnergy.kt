@@ -258,7 +258,8 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                             .background(D.accentSoft)
                             .pressable {
                                 if (s?.charging == true) vm.note("请先停止充电再解锁充电枪")
-                                else vm.askConfirm("解锁充电枪？", "确认远程解锁充电枪电子锁？解锁后即可拔枪，请在车辆停稳时操作。", "解锁充电枪") { vm.unlockCharger() }
+                                else if (st.confirmRisky) vm.askConfirm("解锁充电枪？", "确认远程解锁充电枪电子锁？解锁后即可拔枪，请在车辆停稳时操作。", "解锁充电枪") { vm.unlockCharger() }
+                                else vm.unlockCharger()
                             }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {

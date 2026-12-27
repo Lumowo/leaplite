@@ -259,14 +259,14 @@ class Store(ctx: Context) {
 
     // ---- 安全、显示偏好与更新 ----
 
-    /** App 内解锁、开后备箱、开窗前是否弹二次确认。 */
+    /** App 内解锁、开后备箱、开窗前是否弹二次确认。默认关闭，车控一步直达。 */
     var confirmRisky: Boolean
-        get() = sp.getBoolean("confirmRisky", true)
+        get() = sp.getBoolean("confirmRisky", false)
         set(v) = sp.edit().putBoolean("confirmRisky", v).apply()
 
-    /** 桌面小组件点解锁、开后备箱前是否弹二次确认。 */
+    /** 桌面小组件、快捷磁贴点解锁/开后备箱前是否弹二次确认。默认关闭，一步直达。 */
     var widgetConfirm: Boolean
-        get() = sp.getBoolean("widgetConfirm", true)
+        get() = sp.getBoolean("widgetConfirm", false)
         set(v) = sp.edit().putBoolean("widgetConfirm", v).apply()
 
     /** 进入 App 应用锁（走系统锁屏密码/指纹验证）。 */
@@ -343,8 +343,8 @@ class Store(ctx: Context) {
             .putFloat("packKwh", 70f)
             .putFloat("priceYuan", 0.6f)
             .putString("quickActions", "find,climate,remind")
-            .putBoolean("confirmRisky", true)
-            .putBoolean("widgetConfirm", true)
+            .putBoolean("confirmRisky", false)
+            .putBoolean("widgetConfirm", false)
             .putBoolean("appLockEnabled", false)
             .putBoolean("tireUnitKpa", false)
             .putBoolean("preferDynamicRange", false)

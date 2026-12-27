@@ -159,7 +159,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "应用锁用系统指纹/人脸/密码；切后台超 1 分钟重锁。锁车、关窗直接执行。",
+                "应用锁用系统指纹/人脸/密码；切后台超 1 分钟重锁。默认全部一步直达，上面两项打开后才对危险动作二次确认。",
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp, lineHeight = 16.sp),
                 color = D.ink3
             )

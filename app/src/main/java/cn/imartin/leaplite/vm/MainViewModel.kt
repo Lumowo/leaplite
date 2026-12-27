@@ -86,8 +86,8 @@ data class Ui(
     val tireUnitKpa: Boolean = false,
     val preferDynamicRange: Boolean = false,
     val mapPreference: String = "auto",
-    val confirmRisky: Boolean = true,
-    val widgetConfirm: Boolean = true,
+    val confirmRisky: Boolean = false,
+    val widgetConfirm: Boolean = false,
     val appLockEnabled: Boolean = false,
     val autoCheckUpdate: Boolean = false,
     val updateChecking: Boolean = false,
@@ -1144,8 +1144,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 tireUnitKpa = false,
                 preferDynamicRange = false,
                 mapPreference = "auto",
-                confirmRisky = true,
-                widgetConfirm = true,
+                confirmRisky = false,
+                widgetConfirm = false,
                 appLockEnabled = false,
                 autoCheckUpdate = false
             )
