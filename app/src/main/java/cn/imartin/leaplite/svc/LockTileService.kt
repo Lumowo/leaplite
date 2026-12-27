@@ -12,7 +12,6 @@ import android.service.quicksettings.TileService
 import cn.imartin.leaplite.R
 import cn.imartin.leaplite.data.Ledger
 import cn.imartin.leaplite.data.Repo
-import cn.imartin.leaplite.ui.tip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -94,7 +93,7 @@ class LockTileService : TileService() {
     }
 
     private fun toast(text: String) {
-        tip(applicationContext, text)
+        TipActivity.show(applicationContext, text)
     }
 
     override fun onClick() {

@@ -164,6 +164,15 @@
             android:taskAffinity=""
             android:theme="@style/AppTheme.Translucent" />
 
+        <!-- 下拉磁贴等无界面入口的顶部结果胶囊 -->
+        <activity
+            android:name=".svc.TipActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/AppTheme.Translucent" />
+
         <service
             android:name=".svc.WatchService"
             android:exported="false"
