@@ -1,4 +1,4 @@
-package cn.imartin.leaplite.vm
+﻿package cn.imartin.leaplite.vm
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -178,8 +178,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _st.update { it.copy(recentErrors = next) }
     }
 
-    private fun parseRecentErrors(s: String): List<String> =
-        s.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.take(20)
+    // parseRecentErrors 已移到 Messages.kt（纯函数，同包直接调用）
 
     // ---------- 通用二次确认弹窗 ----------
 
@@ -273,28 +272,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 上次续期是谁干的、什么时候：设置页直接读，不用再猜"到底续没续" */
-    fun lastRenewText(): String {
-        val at = repo.store.lastRenewAt
-        if (at <= 0L) return "还没有续期过"
-        val by = when (repo.store.lastRenewBy) {
-            "manual" -> "手动"
-            "watch" -> "后台值守"
-            else -> "自动"
-        }
-        return "${hhmm(at)} · $by"
-    }
+    fun lastRenewText(): String = renewTextOf(repo.store.lastRenewAt, repo.store.lastRenewBy)
 
     /** 设置页显示剩余有效期，-1 表示没登录 */
-    fun tokenLeftText(): String {
-        if (!repo.loggedIn()) return "未登录"
-        val at = repo.s.tokenAt
-        if (at <= 0L) return "待首次续期"
-        val left = at + 6 * 60 * 60_000L - System.currentTimeMillis()
-        if (left <= 0L) return "已过期"
-        val h = left / 3_600_000L
-        val m = left % 3_600_000L / 60_000L
-        return if (h > 0) "约剩 ${h} 小时 ${m} 分" else "约剩 ${m} 分钟"
-    }
+    fun tokenLeftText(): String = tokenLeftTextOf(repo.s.tokenAt, repo.loggedIn())
 
     fun boot() {
         _st.update {
@@ -451,26 +432,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         op("read", "读取车况", 0, message)
     }
 
-    private fun friendlyAuthMessage(raw: String): String {
-        val low = raw.lowercase(java.util.Locale.CHINA)
-        val kicked = raw.contains("顶下线") || raw.contains("挤下线") || raw.contains("重新登录") ||
-            raw.contains("登录已失效") || raw.contains("登录已过期") || raw.contains("登录凭证失效") ||
-            (low.contains("token") && (low.contains("invalid") || low.contains("expire")))
-        return if (kicked && !raw.contains("副账号")) {
-            "$raw（若与官方 App 互相顶号，可在官方 App 把车共享给副账号后登录副账号）"
-        } else raw
-    }
-    private fun isTransientStateError(e: Throwable?): Boolean {
-        if (e == null) return false
-        if (e is java.io.IOException) return true
-        val message = e.message.orEmpty()
-        return message.contains("30235") ||
-            listOf(
-                "超时", "网络", "连接", "无法连接", "无响应", "未响应",
-                "不在线", "离线", "休眠", "timeout", "connect", "network",
-                "unreachable", "502", "503", "504"
-            ).any { message.contains(it, ignoreCase = true) }
-    }
+    // friendlyAuthMessage / isTransientStateError 已移到 Messages.kt
 
     /** 回到前台时用：车况比 maxAgeMs 旧才去读，避免每次切回都打云端。 */
     fun refreshIfStale(maxAgeMs: Long = 45_000) {
@@ -513,26 +475,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- 账本口径 / 值守间隔 ----------
 
-    /** 改电池容量：立刻按新容量重算账本，不用等下次刷新。 */
-    fun setPack(kwh: Double) {
-        val v = kwh.coerceIn(20.0, 120.0)
-        repo.store.packKwh = v
-        _st.update { it.copy(packKwh = v) }
-        reloadLedger()
-        say("电池容量按 ${v.toInt()} kWh 估算")
-        op("setting", "电池容量 → ${v.toInt()} kWh", 1)
-    }
-
-    /** 改电价：只影响本机估算的电费。 */
-    fun setPrice(yuan: Double) {
-        val v = (Math.round(yuan * 100.0) / 100.0).coerceIn(0.1, 3.0)
-        repo.store.priceYuan = v
-        _st.update { it.copy(priceYuan = v) }
-        reloadLedger()
-        say("电费按 ${String.format(java.util.Locale.CHINA, "%.2f", v)} 元/度算")
-        op("setting", "电价 → ${String.format(java.util.Locale.CHINA, "%.2f", v)} 元/度", 1)
-    }
-
     /** 改后台刷新频率：服务每轮都重读设置，下一轮就生效。 */
     fun setPoll(sec: Int) {
         val v = sec.coerceIn(30, 900)
@@ -549,23 +491,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _st.update { it.copy(awayDelaySec = v) }
         say("驻车 $v 秒后开始离车判定")
         op("setting", "离车等待 → $v 秒", 1)
-    }
-
-    /** 进「自动化」页时重读场景触发记录：记录是后台服务写的，界面得重新拿。 */
-    fun reloadSceneLogs() {
-        _st.update { it.copy(sceneLogs = repo.sceneLogs()) }
-    }
-
-    private fun reloadLedger() {
-        _st.update {
-            it.copy(
-                ledger = Ledger.months(getApplication(), repo.vin()),
-                ledgerYear = Ledger.year(getApplication(), repo.vin()),
-                ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
-                sessions = Ledger.sessions(getApplication(), repo.vin()),
-                consumptions = Ledger.consumptionDays(getApplication(), repo.vin())
-            )
-        }
     }
 
     fun loadVehicles() {
@@ -595,77 +520,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         say("已切换到 ${v.name}")
         op("setting", "切换车辆 → ${v.name}", 1)
         refresh()
-    }
-
-    /**
-     * 把本机账本导成 CSV，交给系统分享面板（存到文件、发微信/飞书都行）。
-     * 文件写在 cache/export，FileProvider 只把这一个目录临时授权出去。
-     */
-    fun exportLedger() {
-        val ctx = getApplication<Application>()
-        viewModelScope.launch {
-            runCatching {
-                val tag = cn.imartin.leaplite.data.CarModel.code(repo.s.carType, repo.s.carName)
-                val csv = Ledger.exportCsv(ctx, repo.vin(), tag)
-                val dir = java.io.File(ctx.cacheDir, "export").apply { mkdirs() }
-                val stamp = java.time.LocalDateTime.now()
-                    .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))
-                val f = java.io.File(dir, "轻驭账本-$tag-$stamp.csv")
-                f.outputStream().use { o ->
-                    // UTF-8 BOM：Excel 直接双击打开中文不乱码
-                    o.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-                    o.write(csv.toByteArray(Charsets.UTF_8))
-                }
-                val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
-                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                    type = "text/csv"
-                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                    putExtra(android.content.Intent.EXTRA_SUBJECT, "轻驭账本 $tag")
-                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                ctx.startActivity(
-                    android.content.Intent.createChooser(send, "导出账本").apply {
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                )
-                f.name
-            }.onSuccess { name ->
-                say("已生成 $name")
-                op("io", "导出账本", 1, name)
-            }
-                .onFailure {
-                    fail("导出失败：${it.message ?: "未知原因"}")
-                    op("io", "导出账本", 0, it.message)
-                }
-        }
-    }
-
-    /** 导入 CSV：合并进本机账本，已存在的不覆盖，导完刷新统计。 */
-    fun importLedger(text: String) {
-        val ctx = getApplication<Application>()
-        viewModelScope.launch {
-            runCatching { Ledger.importCsv(ctx, repo.vin(), text) }
-                .onSuccess { (days, snaps) ->
-                    _st.update {
-                        it.copy(
-                            ledger = Ledger.months(ctx, repo.vin()),
-                            ledgerYear = Ledger.year(ctx, repo.vin()),
-                            ledgerDays = Ledger.dayCount(ctx, repo.vin()),
-                            sessions = Ledger.sessions(ctx, repo.vin()),
-                            consumptions = Ledger.consumptionDays(ctx, repo.vin())
-                        )
-                    }
-                    say(
-                        if (days == 0 && snaps == 0) "这个文件里的记录本机都有了，没重复写入"
-                        else "已导入 $days 天快照、$snaps 条采样"
-                    )
-                    op("io", "导入账本", 1, "$days 天 / $snaps 条采样")
-                }
-                .onFailure {
-                    fail("导入失败：${it.message ?: "文件格式不对"}")
-                    op("io", "导入账本", 0, it.message)
-                }
-        }
     }
 
     /** 给界面用的轻提示（导入前读文件失败之类） */
@@ -1150,67 +1004,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         "charge" to repo.store.remindCharge
     )
 
-    // ---------- 位置场景 ----------
+    // ---------- 位置场景：实现整体在 SceneStore.kt ----------
 
-    fun addScene(name: String, radius: Int, action: String) {
-        val lat = _st.value.state?.lat
-        val lon = _st.value.state?.lon
-        if (lat == null || lon == null) {
-            fail("车辆还没上报坐标，先刷新一次车况")
-            return
-        }
-        val list = repo.scenes().toMutableList()
-        list.add(
-            Scene(
-                id = System.currentTimeMillis().toString(),
-                name = name.ifBlank { "场景 ${list.size + 1}" },
-                lat = lat,
-                lon = lon,
-                radius = radius,
-                action = action,
-                enabled = true,
-                lastInside = true
-            )
-        )
-        repo.saveScenes(list)
-        _st.update { it.copy(scenes = list) }
-        say("场景已创建，进驻 ${radius} 米内触发")
-        op("setting", "新建场景 → ${radius} 米内 $action", 1)
-    }
+    private val sceneStore by lazy { SceneStore(_st, repo, ::say, ::fail, ::op) }
 
-    fun deleteScene(id: String) {
-        val list = repo.scenes().filterNot { it.id == id }
-        repo.saveScenes(list)
-        _st.update { it.copy(scenes = list) }
-        say("场景已删除")
-        op("setting", "删除场景", 1, id)
-    }
+    fun reloadSceneLogs() = sceneStore.reloadLogs()
 
-    fun toggleScene(id: String, on: Boolean) {
-        val list = repo.scenes().map { if (it.id == id) it.copy(enabled = on) else it }
-        val sc = list.firstOrNull { it.id == id }
-        repo.saveScenes(list)
-        _st.update { it.copy(scenes = list) }
-        say(
-            when {
-                sc == null -> "场景开关已改"
-                on -> "「${sc.name}」已开，进场 ${sc.radius} 米内生效"
-                else -> "「${sc.name}」已关"
-            }
-        )
-        op("setting", "场景「${sc?.name ?: id}」→ " + (if (on) "开启" else "关闭"), 1)
-    }
+    fun addScene(name: String, radius: Int, action: String) = sceneStore.add(name, radius, action)
 
-    fun updateScene(id: String, action: String, radius: Int) {
-        val list = repo.scenes().map {
-            if (it.id == id) it.copy(action = action, radius = radius) else it
-        }
-        repo.saveScenes(list)
-        _st.update { it.copy(scenes = list) }
-        say("场景已保存 · 进场 $radius 米触发")
-        op("setting", "场景改为进场 $radius 米 · $action", 1)
-    }
+    fun deleteScene(id: String) = sceneStore.delete(id)
 
+    fun toggleScene(id: String, on: Boolean) = sceneStore.toggle(id, on)
+
+    fun updateScene(id: String, action: String, radius: Int) = sceneStore.update(id, action, radius)
     // ---------- 首页快捷按钮 ----------
 
     fun setQuick(index: Int, id: String) {
@@ -1315,120 +1121,57 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh(spinner = false)
     }
 
-    fun clearLedgerData() {
-        Ledger.clearLedger(getApplication(), repo.vin())
-        reloadLedger()
-        op("setting", "清空本车账本快照与充电采样", 1)
-        say("本车账本已清空，登录与操作记录保留")
-    }
-
     fun clearOpsWithNotice() {
         clearOps()
         op("setting", "清空操作记录", 1)
     }
 
-    fun checkUpdate(manual: Boolean = true) {
-        val cur = _st.value
-        if (cur.updateChecking || cur.updateDownloading) return
-        _st.update { it.copy(updateChecking = true, updateStatus = if (manual) "正在连接 GitHub…" else it.updateStatus) }
-        viewModelScope.launch {
-            try {
-                val info = UpdateChecker.checkLatest()
-                val (localV, _) = UpdateChecker.currentVersion(getApplication())
-                if (UpdateChecker.isNewer(info.versionName, localV)) {
-                    _st.update {
-                        it.copy(
-                            updateChecking = false,
-                            latestRelease = info,
-                            updateStatus = "发现新版本 ${info.versionName}（当前 $localV）",
-                            updateHasApk = UpdateChecker.hasLocalApk(getApplication(), info.versionName)
-                        )
-                    }
-                    if (manual) note("发现新版本 ${info.versionName}，可点「下载更新」")
-                } else {
-                    _st.update {
-                        it.copy(
-                            updateChecking = false,
-                            latestRelease = null,
-                            updateHasApk = false,
-                            updateStatus = "当前已是最新版本（$localV）"
-                        )
-                    }
-                    if (manual) note("当前已是最新版本（$localV）")
-                }
-            } catch (e: Exception) {
-                val msg = e.message ?: "检查更新失败，请检查网络"
-                _st.update { it.copy(updateChecking = false, updateStatus = msg) }
-                if (manual) fail(msg)
-            }
-        }
+    // ---------- 本机账本：实现整体在 LedgerIO.kt ----------
+
+    private val ledgerIO by lazy {
+        LedgerIO(getApplication(), _st, viewModelScope, repo, ::say, ::fail, ::op)
     }
 
-    fun downloadOrInstallUpdate() {
-        val info = _st.value.latestRelease ?: return
-        val ctx = getApplication<Application>()
-        if (_st.value.updateDownloading) return
+    private fun reloadLedger() = ledgerIO.reload()
 
-        fun tryInstall(): Boolean {
-            val file = UpdateChecker.localApkFile(ctx, info.versionName)
-            return runCatching { UpdateChecker.install(ctx, file) }.getOrElse { e ->
-                fail("无法打开安装器：" + (e.message ?: "未知错误"))
-                false
-            }
-        }
+    fun setPack(kwh: Double) = ledgerIO.setPack(kwh)
 
-        if (_st.value.updateHasApk || UpdateChecker.hasLocalApk(ctx, info.versionName)) {
-            _st.update { it.copy(updateHasApk = true) }
-            val started = tryInstall()
-            say(if (started) "已调起系统安装器" else "请先在系统页面允许「安装未知来源应用」，再回来点一次安装")
-            return
-        }
+    fun setPrice(yuan: Double) = ledgerIO.setPrice(yuan)
 
-        _st.update { it.copy(updateDownloading = true, updateProgress = 0, updateStatus = "正在下载 ${info.versionName}…") }
-        viewModelScope.launch {
-            try {
-                UpdateChecker.download(ctx, info) { pct ->
-                    _st.update { s -> if (s.updateDownloading) s.copy(updateProgress = pct) else s }
-                }
-                _st.update { it.copy(updateDownloading = false, updateHasApk = true, updateProgress = 100, updateStatus = "安装包已下载完成") }
-                val started = tryInstall()
-                say(if (started) "下载完成，请在安装器里确认安装" else "下载完成。请先允许「安装未知来源应用」，再回来点「安装已下载包」")
-            } catch (e: Exception) {
-                val msg = "下载失败：" + (e.message ?: "网络中断") + "（可改用浏览器下载）"
-                _st.update { it.copy(updateDownloading = false, updateStatus = msg) }
-                fail(msg)
-            }
-        }
+    fun exportLedger() = ledgerIO.export()
+
+    fun importLedger(text: String) = ledgerIO.importCsv(text)
+
+    fun clearLedgerData() = ledgerIO.clear()
+    // ---------- 应用更新：实现整体在 UpdateCenter.kt ----------
+
+    private val updates by lazy {
+        UpdateCenter(getApplication(), _st, viewModelScope, ::note, ::say, ::fail)
     }
 
-    fun openReleasePage(url: String? = null) {
-        val target = url ?: _st.value.latestRelease?.pageUrl ?: UpdateChecker.RELEASES_PAGE
-        if (!UpdateChecker.openUrl(getApplication(), target)) {
-            note("手机里没有能打开网页的浏览器")
-        }
-    }
+    fun checkUpdate(manual: Boolean = true) = updates.check(manual)
 
-    fun openUrl(url: String) {
-        if (!UpdateChecker.openUrl(getApplication(), url)) note("手机里没有能打开网页的浏览器")
-    }
+    fun downloadOrInstallUpdate() = updates.downloadOrInstall()
 
+    fun openReleasePage(url: String? = null) = updates.openReleasePage(url)
+
+    fun openUrl(url: String) = updates.openUrl(url)
     /** 供「复制诊断信息」：不含手机号、token 和完整 VIN。 */
     fun diagnosticText(): String {
         val ctx = getApplication<Application>()
         val (vn, vc) = UpdateChecker.currentVersion(ctx)
         val v = _st.value.vehicles.firstOrNull { it.vin == repo.vin() }
         val car = cn.imartin.leaplite.data.CarModel.of(v).code
-        val recent = _st.value.recentErrors.take(5)
-        return buildString {
-            appendLine("轻驭 v$vn (code $vc) · 构建 ${cn.imartin.leaplite.BuildConfig.BUILD_TIME}")
-            appendLine("设备：${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})")
-            appendLine("车型：$car · 登录态：${if (repo.loggedIn()) "已登录" else "未登录"}")
-            if (recent.isNotEmpty()) {
-                appendLine("最近错误：")
-                recent.forEach { appendLine("  $it") }
-            } else {
-                appendLine("最近错误：本次会话暂无记录")
-            }
-        }
+        val device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / " +
+            "Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})"
+        return buildDiagText(
+            versionName = vn,
+            versionCode = vc,
+            buildTime = cn.imartin.leaplite.BuildConfig.BUILD_TIME,
+            device = device,
+            carCode = car,
+            loggedIn = repo.loggedIn(),
+            recentErrors = _st.value.recentErrors.take(5)
+        )
     }
 }
