@@ -530,8 +530,34 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             LinkRow("信号自检（原数据自检）", "查看") { go("diag") }
             DiagReportSection(st, vm)
             Spacer(Modifier.height(8.dp))
+            // 磁贴不会自己出现在控制中心：Android 13+ 直接向系统请求添加，低版本只能给手动路径。
+            Btn("把「轻驭锁车」加到控制中心") {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    runCatching {
+                        ctx.getSystemService(android.app.StatusBarManager::class.java)?.requestAddTileService(
+                            android.content.ComponentName(ctx, cn.imartin.leaplite.svc.LockTileService::class.java),
+                            ctx.getString(R.string.tile_lock),
+                            android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_v_lock),
+                            ctx.mainExecutor
+                        ) { code ->
+                            val tip = when (code) {
+                                1 -> "已加到控制中心"
+                                2 -> "控制中心里已经有它了"
+                                4 -> "已取消添加"
+                                else -> "系统没有添加，可在编辑界面手动拖上去"
+                            }
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { vm.note(tip) }
+                        }
+                    }.onFailure {
+                        vm.note("下拉控制中心 → 右上角画笔 → 拖动「轻驭锁车」到上方")
+                    }
+                } else {
+                    vm.note("下拉控制中心 → 右上角画笔 → 在下方拖动「轻驭锁车」")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             Text(
-                "可在通知栏添加快捷开关磁贴；长按桌面图标弹出快捷菜单。",
+                "「轻驭锁车」是控制中心的磁贴，加好后点一下直接锁车；长按桌面图标可弹空调 / 充电 / 位置三个入口。",
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp, lineHeight = 16.sp),
                 color = D.ink3
             )
