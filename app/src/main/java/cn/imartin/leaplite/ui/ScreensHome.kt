@@ -241,7 +241,7 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                 CardHead("车况速览", "查看更多 ›", onClick = { go("records") })
                 MiniGrid(
                     listOf(
-                        MiniSpec(R.drawable.ic_v_window, "${s?.windowsOpen ?: 0}", "扇", "车窗"),
+                        MiniSpec(R.drawable.ic_v_gauge, s?.gearText ?: "—", "", "档位"),
                         MiniSpec(R.drawable.ic_v_temp, n0(s?.batteryTemp), "°", "电池温度"),
                         MiniSpec(R.drawable.ic_v_home, n1(s?.inTemp), "°", "车内温度"),
                         MiniSpec(

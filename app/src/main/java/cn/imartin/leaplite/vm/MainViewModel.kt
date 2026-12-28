@@ -49,8 +49,6 @@ data class Ui(
     val palette: Int = 0,
     /** 桌面图标是否跟随配色 */
     val iconFollowPalette: Boolean = false,
-    /** 电池预热：现在跟着车端真实加热状态走（有功率或车端标记加热中就是开） */
-    val ptcOn: Boolean = false,
     /** 刚发过"停止预热"，但车端还在加热：用来提示关不掉 */
     val ptcOffTried: Boolean = false,
     /** "读计划"正在请求：按钮要变成读取中，避免点了没反应 */
@@ -121,7 +119,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             scenes = repo.scenes(),
             quick = repo.store.quickActions.split(",").filter { it.isNotEmpty() },
             history = repo.history(),
-            ptcOn = repo.store.ptcOn,
             packKwh = repo.store.packKwh,
             priceYuan = repo.store.priceYuan,
             pollSec = repo.store.pollSec,
@@ -434,7 +431,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     state = s,
                     updatedAt = System.currentTimeMillis(),
                     loggedIn = true,
-                    ptcOn = heating,
                     ptcOffTried = heating && it.ptcOffTried,
                     history = repo.history(),
                     ledger = Ledger.months(getApplication(), repo.vin()),
@@ -888,7 +884,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun ptc(on: Boolean) {
         repo.store.ptcOn = on
         // 关闭时先记下"我按的是关"，等下刷新如果车端还在加热，界面要提这句
-        _st.update { it.copy(ptcOn = on, ptcOffTried = !on) }
+        _st.update { it.copy(ptcOffTried = !on) }
         act(if (on) "电池预热已开" else "电池预热已关") {
             repo.cmd(160, mapOf("value" to if (on) "ptcon" else "ptcoff"), if (on) "电池预热已开" else "电池预热已关")
         }

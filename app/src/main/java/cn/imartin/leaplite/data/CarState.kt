@@ -13,7 +13,6 @@ data class CarState(
     val locked: Boolean? = null,
     val doorsOpen: Boolean = false,
     val windowsOpen: Int = 0,
-    val windPercents: List<Int> = emptyList(),
     val trunkOpen: Boolean = false,
     val sunshade: Int? = null,
     val tires: List<Double> = emptyList(),
@@ -96,7 +95,6 @@ data class CarState(
                 else chargeVolt * kotlin.math.abs(chargeAmp) / 1000.0
             val moving = (v("1319") ?: 0.0) > 0.0
             val winStates = listOf("1693", "1694", "1695", "1696").map { (v(it) ?: 0.0) != 0.0 }
-            val percents = listOf("644", "865", "645", "866").map { (v(it) ?: 0.0).toInt() }
             val tires = listOf("2646", "2653", "2660", "2667").mapNotNull { v(it)?.div(100.0) }
             val alarms = listOf("2641", "2648", "2655", "2662").any { (v(it) ?: 0.0) != 0.0 }
             val doors = listOf("1277", "1278", "1279", "1280").any { (v(it) ?: 0.0) != 0.0 }
@@ -112,7 +110,6 @@ data class CarState(
                 locked = v("1298")?.let { it != 0.0 },
                 doorsOpen = doors,
                 windowsOpen = winStates.count { it },
-                windPercents = percents,
                 trunkOpen = b("1281"),
                 sunshade = i("1724"),
                 tires = tires,
