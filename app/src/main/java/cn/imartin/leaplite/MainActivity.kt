@@ -333,7 +333,7 @@ private fun Root(startRoute: String?) {
                         "car" -> HomeScreen(st, vm) { route = it }
                         "climate" -> ClimateScreen(st, st.state, vm)
                         "energy" -> EnergyScreen(st, st.state, vm) { route = it }
-                        "records" -> RecordsScreen(st, vm)
+                        "records" -> RecordsScreen(st, vm) { route = it }
                         "more" -> MoreScreen(st, vm) { route = it }
                         "safety" -> SafetyScreen(st, st.state, vm)
                         "location" -> LocationScreen(st, st.state, vm) { lat, lon ->

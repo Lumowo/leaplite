@@ -31,6 +31,7 @@ import cn.imartin.leaplite.data.ChargeSession
 import cn.imartin.leaplite.data.ConsumptionDay
 import cn.imartin.leaplite.data.DayDetail
 import cn.imartin.leaplite.data.Ledger
+import cn.imartin.leaplite.data.PeriodStat
 import cn.imartin.leaplite.vm.MainViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,6 +48,7 @@ fun HistoryAllScreen(vm: MainViewModel) {
     var tab by remember { mutableStateOf(0) }
     var selectedCharge by remember { mutableStateOf<ChargeSession?>(null) }
     var selectedDay by remember { mutableStateOf<ConsumptionDay?>(null) }
+    var selectedMonth by remember { mutableStateOf<String?>(null) }
 
     val charges by produceState<List<ChargeSession>>(emptyList(), vin) {
         value = withContext(Dispatchers.IO) { Ledger.sessions(ctx, vin, 200, 0.0) }
@@ -54,19 +56,29 @@ fun HistoryAllScreen(vm: MainViewModel) {
     val days by produceState<List<ConsumptionDay>>(emptyList(), vin) {
         value = withContext(Dispatchers.IO) { Ledger.consumptionDays(ctx, vin, 365) }
     }
+    val months by produceState<List<Pair<String, PeriodStat>>>(emptyList(), vin) {
+        value = withContext(Dispatchers.IO) { Ledger.monthList(ctx, vin, 60) }
+    }
 
     Screen {
         VCard(pad = 12) {
             CardHead(
                 "全部历史",
-                if (tab == 0) "${charges.size} 次充电" else "${days.size} 天耗电",
+                when (tab) {
+                    0 -> "${charges.size} 次充电"
+                    1 -> "${days.size} 天耗电"
+                    else -> "${months.size} 个月"
+                },
                 icon = R.drawable.ic_v_clock
             )
-            Seg(listOf("充电记录", "每日耗电"), selected = tab, onSelect = { tab = it })
+            Seg(listOf("充电记录", "每日耗电", "月度账本"), selected = tab, onSelect = { tab = it })
             Spacer(Modifier.height(8.dp))
             Text(
-                if (tab == 0) "本机快照合并出来的每次充电，最多 200 次；点一条看分段详情与花费。"
-                else "按日末电量差加回充电量估算，最多 365 天；点一天看当天里程、充电与操作流水。",
+                when (tab) {
+                    0 -> "本机快照合并出来的每次充电，最多 200 次；点一条看分段详情与花费。"
+                    1 -> "按日末电量差加回充电量估算，最多 365 天；点一天看当天里程、充电与操作流水。"
+                    else -> "只列真正留下过快照的月份，最多 60 个月；点一个月看当月每日明细。"
+                },
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp, lineHeight = 15.sp),
                 color = D.ink3
             )
@@ -127,7 +139,7 @@ fun HistoryAllScreen(vm: MainViewModel) {
                     }
                 }
             }
-        } else {
+        } else if (tab == 1) {
             VCard(pad = 12) {
                 if (days.isEmpty()) {
                     Text(
@@ -185,8 +197,61 @@ fun HistoryAllScreen(vm: MainViewModel) {
                     }
                 }
             }
+        } else {
+            VCard(pad = 12) {
+                if (months.isEmpty()) {
+                    Text(
+                        "每天第一次刷新会记一条里程与电量快照，攒两天就能按月算出跑了多少。",
+                        style = T.cap.copy(fontSize = 12.sp),
+                        color = D.ink3
+                    )
+                } else {
+                    months.forEachIndexed { i, (key, m) ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .pressable { selectedMonth = key }
+                                .padding(vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(D.accentSoft),
+                                contentAlignment = Alignment.Center
+                            ) { VIcon(R.drawable.ic_v_chart, 15, D.accent) }
+                            Spacer(Modifier.width(9.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "${m.label} · ${String.format(Locale.CHINA, "%.0f", m.km)} km",
+                                    style = T.capM.copy(fontSize = 12.sp),
+                                    color = D.ink
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "${m.days} 天记录 · 估算充电 ${String.format(Locale.CHINA, "%.0f", m.kwh)} kWh",
+                                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                                    color = D.ink3
+                                )
+                            }
+                            Text(
+                                "≈${String.format(Locale.CHINA, "%.0f", m.fee)} 元",
+                                style = T.capM.copy(fontSize = 12.sp),
+                                color = D.ink2
+                            )
+                            Spacer(Modifier.width(2.dp))
+                            Text("›", style = T.capM.copy(fontSize = 17.sp), color = D.ink3)
+                        }
+                    }
+                }
+            }
         }
         Gap(8)
+    }
+
+    val selMonth = selectedMonth
+    if (selMonth != null) {
+        MonthDetailDialog(monthKey = selMonth, vm = vm, onClose = { selectedMonth = null })
     }
 
     val selDay = selectedDay

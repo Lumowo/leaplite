@@ -582,6 +582,41 @@ object Ledger {
         }
     }
 
+    /**
+     * 全部有数据的月份，新的在前。与 [months] 的区别：不按固定月数铺空桶，
+     * 只管真的留下快照的月份，供「全部历史」按月翻；标签带年份，跨年也看得懂。
+     */
+    fun monthList(ctx: Context, vin: String?, limit: Int = 60): List<Pair<String, PeriodStat>> {
+        val all = load(ctx, vin)
+        if (all.size < 2) return emptyList()
+        val pack = packOf(ctx)
+        val price = priceOf(ctx)
+        val parse = { s: String -> runCatching { LocalDate.parse(s) }.getOrNull() }
+        val buckets = LinkedHashMap<String, Triple<Double, Int, Double>>()
+        for (i in 1 until all.size) {
+            val prev = all[i - 1]
+            val cur = all[i]
+            val pd = parse(prev.day) ?: continue
+            val cd = parse(cur.day) ?: continue
+            val gap = java.time.temporal.ChronoUnit.DAYS.between(pd, cd)
+            val key = java.time.YearMonth.from(cd).toString()
+            val b = buckets[key] ?: Triple(0.0, 0, 0.0)
+            val dOdo = cur.odo - prev.odo
+            val addKm = if (dOdo > 0.0) dOdo else 0.0
+            val addKwh = if (gap <= 3 && cur.soc >= 0.0 && prev.soc >= 0.0 && cur.soc > prev.soc) {
+                (cur.soc - prev.soc) / 100.0 * pack
+            } else 0.0
+            buckets[key] = Triple(b.first + addKm, b.second + 1, b.third + addKwh)
+        }
+        return buckets.entries
+            .map { (k, v) ->
+                val ym = java.time.YearMonth.parse(k)
+                k to PeriodStat("${ym.year}年${ym.monthValue}月", v.first, v.second, v.third, price)
+            }
+            .sortedByDescending { it.first }
+            .take(limit)
+    }
+
     /** 今年累计（1 月 1 日至今），没用数据就返回 null。 */
     fun year(ctx: Context, vin: String?): PeriodStat? {
         val all = load(ctx, vin)

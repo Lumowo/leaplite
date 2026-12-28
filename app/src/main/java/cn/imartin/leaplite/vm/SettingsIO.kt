@@ -25,33 +25,52 @@ class SettingsIO(
     private val onImported: () -> Unit
 ) {
 
-    fun export() {
+    /**
+     * 按分组导出。groups 里放哪几组就只写哪几组，空集合不导出：
+     * look 外观 / quick 快捷按钮 / ledger 账本口径 / poll 轮询与离车 /
+     * display 显示与地图 / confirm 六个确认开关。
+     */
+    fun export(groups: Set<String>) {
         scope.launch {
             runCatching {
+                if (groups.isEmpty()) error("没有选中任何要备份的项目")
                 val s = repo.store
                 val o = JSONObject()
                 o.put("app", "leaplite")
                 o.put("kind", "settings")
                 o.put("version", 1)
                 o.put("exportedAt", System.currentTimeMillis())
-                o.put("themeMode", s.themeMode)
-                o.put("palette", s.palette)
-                o.put("iconFollowPalette", s.iconFollowPalette)
-                o.put("quickActions", s.quickActions)
-                o.put("packKwh", s.packKwh)
-                o.put("priceYuan", s.priceYuan)
-                o.put("pollSec", s.pollSec)
-                o.put("awayDelaySec", s.awayDelaySec)
-                o.put("tireUnitKpa", s.tireUnitKpa)
-                o.put("preferDynamicRange", s.preferDynamicRange)
-                o.put("mapPreference", s.mapPreference)
-                o.put("autoCheckUpdate", s.autoCheckUpdate)
-                o.put("unlockConfirm", s.unlockConfirm)
-                o.put("trunkConfirm", s.trunkConfirm)
-                o.put("windowConfirm", s.windowConfirm)
-                o.put("chargerConfirm", s.chargerConfirm)
-                o.put("widgetConfirm", s.widgetConfirm)
-                o.put("tileConfirm", s.tileConfirm)
+                o.put("groups", groups.joinToString(","))
+                if ("look" in groups) {
+                    o.put("themeMode", s.themeMode)
+                    o.put("palette", s.palette)
+                    o.put("iconFollowPalette", s.iconFollowPalette)
+                }
+                if ("quick" in groups) {
+                    o.put("quickActions", s.quickActions)
+                }
+                if ("ledger" in groups) {
+                    o.put("packKwh", s.packKwh)
+                    o.put("priceYuan", s.priceYuan)
+                }
+                if ("poll" in groups) {
+                    o.put("pollSec", s.pollSec)
+                    o.put("awayDelaySec", s.awayDelaySec)
+                }
+                if ("display" in groups) {
+                    o.put("tireUnitKpa", s.tireUnitKpa)
+                    o.put("preferDynamicRange", s.preferDynamicRange)
+                    o.put("mapPreference", s.mapPreference)
+                    o.put("autoCheckUpdate", s.autoCheckUpdate)
+                }
+                if ("confirm" in groups) {
+                    o.put("unlockConfirm", s.unlockConfirm)
+                    o.put("trunkConfirm", s.trunkConfirm)
+                    o.put("windowConfirm", s.windowConfirm)
+                    o.put("chargerConfirm", s.chargerConfirm)
+                    o.put("widgetConfirm", s.widgetConfirm)
+                    o.put("tileConfirm", s.tileConfirm)
+                }
 
                 val dir = java.io.File(ctx.cacheDir, "export").apply { mkdirs() }
                 val stamp = LocalDateTime.now()

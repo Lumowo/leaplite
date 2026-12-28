@@ -49,7 +49,7 @@ import cn.imartin.leaplite.vm.Ui
 import java.util.Locale
 
 @Composable
-fun RecordsScreen(st: Ui, vm: MainViewModel) {
+fun RecordsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
     val t = st.trend
     val now = rememberNow()
     val week = Sample.within(st.history, 7, now)
@@ -363,6 +363,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel) {
                     style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 15.sp),
                     color = D.ink3
                 )
+                SeeAllRow("查看全部月份") { go("history_all") }
                 drillMonth?.let { mk ->
                     MonthDetailDialog(monthKey = mk, vm = vm, onClose = { drillMonth = null })
                 }
@@ -401,7 +402,7 @@ private fun EnergyPart(label: String, icon: Int, value: Double, total: Double, f
 
 /** 月度账本下钻：显示该月每天的可还原耗电，再点某一天直接打开统一的「每日详情」弹窗。 */
 @Composable
-private fun MonthDetailDialog(monthKey: String, vm: MainViewModel, onClose: () -> Unit) {
+internal fun MonthDetailDialog(monthKey: String, vm: MainViewModel, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val vin = vm.repo.vin()
     val days by produceState<List<ConsumptionDay>?>(null, monthKey, vin) {

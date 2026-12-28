@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import cn.imartin.leaplite.R
 import cn.imartin.leaplite.data.Repo
 import cn.imartin.leaplite.vm.MainViewModel
@@ -297,6 +299,8 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             else -> vm.importLedger(text)
         }
     }
+    var showBackup by remember { mutableStateOf(false) }
+    var backupGroups by remember { mutableStateOf(BACKUP_GROUPS.map { it.id }.toSet()) }
     Screen {
         VCard(pad = 12) {
             CardHead(
@@ -672,7 +676,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             CardHead("数据备份与恢复", if (st.ledgerDays > 0) "${st.ledgerDays} 天记录" else "暂无记录", icon = R.drawable.ic_v_chart, note = "CSV 可直接用 Excel 打开，换机或清数据前建议先导一份")
             Btn("导出账本 CSV") { vm.exportLedger() }
             Spacer(Modifier.height(8.dp))
-            Btn("导出设置备份") { vm.exportSettings() }
+            Btn("导出设置备份") { showBackup = true }
             Spacer(Modifier.height(8.dp))
             Btn("从文件导入恢复") {
                 pickCsv.launch(
@@ -684,10 +688,54 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "账本 CSV 走分享另存；设置备份只含外观、阈值和六个确认开关，不含账号、口令、VIN 与应用锁。导入时按内容自动分辨是哪种文件，重复导入自动跳过已有记录。",
+                "账本 CSV 走分享另存；设置备份只含外观、阈值和六个确认开关，不含账号、口令、VIN 与应用锁。导出前可以只勾选要备份的分组；导入时没写进文件的项不会被改动，重复导入自动跳过已有记录。",
                 style = T.cap.copy(fontSize = 11.sp),
                 color = D.ink3
             )
+
+            if (showBackup) {
+                Dialog(onDismissRequest = { showBackup = false }) {
+                    val shape = RoundedCornerShape(24.dp)
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .shadow(18.dp, shape, clip = false)
+                            .clip(shape)
+                            .background(D.card)
+                            .border(1.dp, D.line, shape)
+                            .padding(18.dp)
+                    ) {
+                        Text("导出哪些设置", style = T.h2.copy(fontSize = 16.sp), color = D.ink)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "只把选中的分组写进文件，没选的不会出现，导入时也就不会动它们。",
+                            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp, lineHeight = 15.sp),
+                            color = D.ink3
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        BACKUP_GROUPS.forEach { g ->
+                            VRow(g.title, g.icon, sub = g.sub) {
+                                PillToggle(checked = g.id in backupGroups, onChange = { on ->
+                                    backupGroups = if (on) backupGroups + g.id else backupGroups - g.id
+                                })
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Btn("全选", Modifier.weight(1f)) { backupGroups = BACKUP_GROUPS.map { it.id }.toSet() }
+                            Btn("全不选", Modifier.weight(1f)) { backupGroups = emptySet() }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Btn("取消", Modifier.weight(1f)) { showBackup = false }
+                            Btn("导出", Modifier.weight(1f), enabled = backupGroups.isNotEmpty()) {
+                                showBackup = false
+                                vm.exportSettings(backupGroups)
+                            }
+                        }
+                    }
+                }
+            }
 
             Box(Modifier.fillMaxWidth().padding(vertical = 14.dp).height(1.dp).background(D.line))
             Text("本机数据维护", style = T.capM.copy(fontSize = 12.5.sp), color = D.ink2)
@@ -834,3 +882,15 @@ private fun LinkRow(title: String, actionLabel: String, onClick: () -> Unit) {
         Text("$actionLabel ›", style = T.cap.copy(fontSize = 12.sp), color = D.accent)
     }
 }
+
+/** 设置备份的一个可选分组：id 与 SettingsIO 里的一致性由这两处常量对齐。 */
+private data class BackupGroup(val id: String, val title: String, val sub: String, val icon: Int)
+
+private val BACKUP_GROUPS = listOf(
+    BackupGroup("look", "外观", "明暗模式、配色、桌面图标是否跟随配色", R.drawable.ic_v_sun),
+    BackupGroup("quick", "首页快捷按钮", "首页那排快捷车控的顺序与内容", R.drawable.ic_v_gear),
+    BackupGroup("ledger", "账本口径", "电池容量与电费单价", R.drawable.ic_v_chart),
+    BackupGroup("poll", "轮询与离车", "刷新间隔、驻车后多久认定离车", R.drawable.ic_v_clock),
+    BackupGroup("display", "显示与地图", "胎压单位、续航口径、地图偏好、自动检查更新", R.drawable.ic_v_gauge),
+    BackupGroup("confirm", "六个确认开关", "解锁 / 后备箱 / 车窗 / 充电枪 / 小组件 / 磁贴", R.drawable.ic_v_shield)
+)

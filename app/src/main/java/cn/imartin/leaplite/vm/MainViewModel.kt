@@ -1208,7 +1208,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         SettingsIO(getApplication(), viewModelScope, repo, ::say, ::fail, ::op) { afterSettingsImport() }
     }
 
-    fun exportSettings() = settingsIO.export()
+    fun exportSettings(groups: Set<String>) = settingsIO.export(groups)
 
     fun importSettings(text: String) = settingsIO.import(text)
 
