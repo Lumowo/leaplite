@@ -101,7 +101,7 @@ private val SUB_TITLES = mapOf(
     "automate" to "自动化",
     "diag" to "信号自检",
     "dvr" to "录像矫正",
-    "history_all" to "全部历史",
+    "history_all" to "全部记录",
     "ops" to "操作记录",
     "settings" to "账号与车控",
     "app_settings" to "应用与数据"
@@ -341,10 +341,10 @@ private fun Root(startRoute: String?) {
                             if (!ok) vm.note("手机里没有能打开地图的应用")
                         }
                         "remind" -> RemindScreen(st, vm)
-                        "automate" -> AutomateScreen(st, vm)
+                        "automate" -> AutomateScreen(st, vm) { route = it }
                         "diag" -> DiagScreen(st.state, vm.repo)
                         "dvr" -> DvrCorrectScreen(vm)
-                        "history_all" -> HistoryAllScreen(vm)
+                        "history_all" -> HistoryAllScreen(st, vm)
                         "ops" -> OpsScreen(st, vm)
                         "settings" -> SettingsScreen(st, vm, vm.repo) {
                             vm.setWatching(false)

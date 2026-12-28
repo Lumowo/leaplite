@@ -26,7 +26,7 @@ import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
 
 @Composable
-fun AutomateScreen(st: Ui, vm: MainViewModel) {
+fun AutomateScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
     var name by remember { mutableStateOf("家") }
     var radiusIdx by remember { mutableStateOf(1) }
     var actionIdx by remember { mutableStateOf(0) }
@@ -99,6 +99,9 @@ fun AutomateScreen(st: Ui, vm: MainViewModel) {
                         color = if (line.contains("失败")) D.warn else D.ink2,
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
+                }
+                if (st.sceneLogs.size > 5) {
+                    SeeAllRow("查看全部 ${st.sceneLogs.size} 条") { go("history_all") }
                 }
             }
         }

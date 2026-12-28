@@ -1,6 +1,4 @@
-﻿package cn.imartin.leaplite.ui
-
-import cn.imartin.leaplite.R
+package cn.imartin.leaplite.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,16 +44,12 @@ import java.util.Locale
 @Composable
 fun OpsScreen(st: Ui, vm: MainViewModel) {
     val ctx = LocalContext.current
-    var onlyBad by remember { mutableStateOf(false) }
-    var open by remember(onlyBad) { mutableStateOf(-1) }
-    var askClear by remember { mutableStateOf(false) }
 
     // 进页面重读一次，别让上次会话留下的列表冒充这次
     LaunchedEffect(Unit) { vm.reloadOps() }
 
     val total = remember(st.ops) { Ledger.opCount(ctx, vm.repo.vin()) }
     val bad = st.ops.count { it.ok != 1 }
-    val rows = if (onlyBad) st.ops.filter { it.ok != 1 } else st.ops
 
     Screen {
         // 一句话结论：先告诉人这张表是活的还是空的
@@ -100,52 +94,8 @@ fun OpsScreen(st: Ui, vm: MainViewModel) {
         }
 
         Gap(8)
-        Seg(
-            listOf("全部 ${st.ops.size}", "只看异常 $bad"),
-            if (onlyBad) 1 else 0
-        ) { i -> onlyBad = i == 1 }
-
+        OpsFilterList(st, vm)
         Gap(8)
-        VCard(pad = 12) {
-            CardHead("记录明细", if (onlyBad) "只看异常 · ${rows.size} 条" else "${rows.size} 条")
-            if (rows.isEmpty()) {
-                EmptyState(
-                    text = if (st.ops.isEmpty()) "还没有记录" else "没有失败或未确认的记录",
-                    sub = if (st.ops.isEmpty()) "回首页点一下刷新，或者做一次车控，这里就会留一条" else "最近这些指令都成功了",
-                    icon = R.drawable.ic_v_msg,
-                    compact = true
-                )
-            } else {
-                rows.forEachIndexed { i, o ->
-                    if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 66.dp).height(1.dp).background(D.line))
-                    OpRow(
-                        o = o,
-                        expanded = open == i,
-                        onTap = { open = if (open == i) -1 else i },
-                        onCopy = { vm.note("已复制") }
-                    )
-                }
-            }
-        }
-
-        if (st.ops.isNotEmpty()) {
-            Gap(8)
-            Btn("清空操作记录") { askClear = true }
-        }
-        Gap(8)
-    }
-
-    if (askClear) {
-        ConfirmDialog(
-            title = "清空操作记录",
-            body = "只删除本机操作日志，不影响车辆云端，清空后无法恢复。",
-            okText = "清空",
-            onOk = {
-                askClear = false
-                vm.clearOps()
-            },
-            onCancel = { askClear = false }
-        )
     }
 }
 

@@ -1,6 +1,7 @@
 package cn.imartin.leaplite.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -33,22 +36,27 @@ import cn.imartin.leaplite.data.DayDetail
 import cn.imartin.leaplite.data.Ledger
 import cn.imartin.leaplite.data.PeriodStat
 import cn.imartin.leaplite.vm.MainViewModel
+import cn.imartin.leaplite.vm.Ui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
- * 全部历史：能耗页两张卡只给最近 8 次充电、14 天耗电，这里一次读全，
- * 充电放到 200 次、每日耗电放到 365 天，点条目的详情弹窗与能耗页共用。
+ * 记录总页：充电、每日耗电、月度账本、操作流水、场景触发全在这一页，
+ * 顶部用可横滚的标签切换，六类以内都放得下，不用再开第二个页面。
+ * 各列表的上限只在这里放宽，原页面仍保留最近几条的紧凑口径。
  */
 @Composable
-fun HistoryAllScreen(vm: MainViewModel) {
+fun HistoryAllScreen(st: Ui, vm: MainViewModel) {
     val ctx = LocalContext.current
     val vin = vm.repo.vin()
     var tab by remember { mutableStateOf(0) }
     var selectedCharge by remember { mutableStateOf<ChargeSession?>(null) }
     var selectedDay by remember { mutableStateOf<ConsumptionDay?>(null) }
     var selectedMonth by remember { mutableStateOf<String?>(null) }
+
+    // 切到操作流水时重读一次，别拿上次会话的列表冒充这次
+    LaunchedEffect(tab) { if (tab == 3) vm.reloadOps() }
 
     val charges by produceState<List<ChargeSession>>(emptyList(), vin) {
         value = withContext(Dispatchers.IO) { Ledger.sessions(ctx, vin, 200, 0.0) }
@@ -63,21 +71,32 @@ fun HistoryAllScreen(vm: MainViewModel) {
     Screen {
         VCard(pad = 12) {
             CardHead(
-                "全部历史",
+                "全部记录",
                 when (tab) {
                     0 -> "${charges.size} 次充电"
                     1 -> "${days.size} 天耗电"
-                    else -> "${months.size} 个月"
+                    2 -> "${months.size} 个月"
+                    3 -> "${st.ops.size} 条操作"
+                    else -> "${st.sceneLogs.size} 条触发"
                 },
                 icon = R.drawable.ic_v_clock
             )
-            Seg(listOf("充电记录", "每日耗电", "月度账本"), selected = tab, onSelect = { tab = it })
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                HISTORY_TABS.forEachIndexed { i, name ->
+                    Chip(name, tab == i) { tab = i }
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Text(
                 when (tab) {
                     0 -> "本机快照合并出来的每次充电，最多 200 次；点一条看分段详情与花费。"
                     1 -> "按日末电量差加回充电量估算，最多 365 天；点一天看当天里程、充电与操作流水。"
-                    else -> "只列真正留下过快照的月份，最多 60 个月；点一个月看当月每日明细。"
+                    2 -> "只列真正留下过快照的月份，最多 60 个月；点一个月看当月每日明细。"
+                    3 -> "车控、刷新、改设置、登录都会留一条，最多 200 条；点一条展开类别与原因。"
+                    else -> "车开进圈内并停稳后留一条，本机全量；失败的会标黄。"
                 },
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp, lineHeight = 15.sp),
                 color = D.ink3
@@ -197,7 +216,7 @@ fun HistoryAllScreen(vm: MainViewModel) {
                     }
                 }
             }
-        } else {
+        } else if (tab == 2) {
             VCard(pad = 12) {
                 if (months.isEmpty()) {
                     Text(
@@ -242,6 +261,28 @@ fun HistoryAllScreen(vm: MainViewModel) {
                             Spacer(Modifier.width(2.dp))
                             Text("›", style = T.capM.copy(fontSize = 17.sp), color = D.ink3)
                         }
+                    }
+                }
+            }
+        } else if (tab == 3) {
+            OpsFilterList(st, vm)
+        } else {
+            VCard(pad = 12) {
+                if (st.sceneLogs.isEmpty()) {
+                    Text(
+                        "车开进圈内并停稳后会在这里留一条记录。",
+                        style = T.cap.copy(fontSize = 12.sp),
+                        color = D.ink3
+                    )
+                } else {
+                    st.sceneLogs.forEachIndexed { i, line ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+                        Text(
+                            line,
+                            style = T.cap.copy(fontSize = 12.sp),
+                            color = if (line.contains("失败")) D.warn else D.ink2,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
                     }
                 }
             }
@@ -299,3 +340,6 @@ fun SeeAllRow(text: String, onClick: () -> Unit) {
         Text("›", style = T.capM.copy(fontSize = 15.sp), color = D.accent)
     }
 }
+
+/** 记录总页的标签顺序，与 HistoryAllScreen 里的 when 分支一一对应。 */
+private val HISTORY_TABS = listOf("充电记录", "每日耗电", "月度账本", "操作流水", "场景触发")
