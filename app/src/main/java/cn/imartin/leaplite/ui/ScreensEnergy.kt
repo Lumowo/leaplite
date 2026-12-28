@@ -43,7 +43,7 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 
 @Composable
-fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
+fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel, go: (String) -> Unit = {}) {
     var target by remember { mutableStateOf(st.plan?.percent ?: 80) }
     val begins = listOf("22:00", "23:00", "00:00")
     val ends = listOf("06:00", "07:00", "08:00")
@@ -222,7 +222,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                             .background(D.accentSoft)
                             .pressable {
                                 if (s?.charging == true) vm.note("请先停止充电再解锁充电枪")
-                                else if (st.confirmRisky) vm.askConfirm("解锁充电枪？", "确认远程解锁充电枪电子锁？解锁后即可拔枪，请在车辆停稳时操作。", "解锁充电枪") { vm.unlockCharger() }
+                                else if (st.chargerConfirm) vm.askConfirm("解锁充电枪？", "确认远程解锁充电枪电子锁？解锁后即可拔枪，请在车辆停稳时操作。", "解锁充电枪") { vm.unlockCharger() }
                                 else vm.unlockCharger()
                             }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -377,6 +377,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.sp, lineHeight = 15.sp),
                     color = D.ink3
                 )
+                SeeAllRow("查看全部 ${list.size} 次") { go("history_all") }
             }
         }
         Gap(8)
@@ -500,6 +501,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                     style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.sp, lineHeight = 15.sp),
                     color = D.ink3
                 )
+                SeeAllRow("查看全部 ${consumption.size} 天") { go("history_all") }
             }
         }
         Gap(8)

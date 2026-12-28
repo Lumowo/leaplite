@@ -1,4 +1,4 @@
-﻿package cn.imartin.leaplite.vm
+package cn.imartin.leaplite.vm
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -86,8 +86,12 @@ data class Ui(
     val tireUnitKpa: Boolean = false,
     val preferDynamicRange: Boolean = false,
     val mapPreference: String = "auto",
-    val confirmRisky: Boolean = false,
+    val unlockConfirm: Boolean = false,
+    val trunkConfirm: Boolean = false,
+    val windowConfirm: Boolean = false,
+    val chargerConfirm: Boolean = false,
     val widgetConfirm: Boolean = false,
+    val tileConfirm: Boolean = false,
     val appLockEnabled: Boolean = false,
     val autoCheckUpdate: Boolean = false,
     val updateChecking: Boolean = false,
@@ -125,8 +129,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             tireUnitKpa = repo.store.tireUnitKpa,
             preferDynamicRange = repo.store.preferDynamicRange,
             mapPreference = repo.store.mapPreference,
-            confirmRisky = repo.store.confirmRisky,
+            unlockConfirm = repo.store.unlockConfirm,
+            trunkConfirm = repo.store.trunkConfirm,
+            windowConfirm = repo.store.windowConfirm,
+            chargerConfirm = repo.store.chargerConfirm,
             widgetConfirm = repo.store.widgetConfirm,
+            tileConfirm = repo.store.tileConfirm,
             appLockEnabled = repo.store.appLockEnabled,
             autoCheckUpdate = repo.store.autoCheckUpdate,
             recentErrors = parseRecentErrors(repo.store.recentErrors),
@@ -244,7 +252,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** ok：1 成功 / 0 失败 / 2 云端受理但车况没变（未确认） */
     private fun op(kind: String, label: String, ok: Int, detail: String? = null) {
         val written = Ledger.op(getApplication(), repo.vin(), kind, label, ok, detail)
-        _st.update { it.copy(ops = Ledger.ops(getApplication(), repo.vin(), 60)) }
+        _st.update { it.copy(ops = Ledger.ops(getApplication(), repo.vin(), 200)) }
         // 写不进库只提示一次，别把同一句话糊满屏
         if (!written && !opWarned) {
             opWarned = true
@@ -253,7 +261,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reloadOps() {
-        _st.update { it.copy(ops = Ledger.ops(getApplication(), repo.vin(), 60)) }
+        _st.update { it.copy(ops = Ledger.ops(getApplication(), repo.vin(), 200)) }
     }
 
     fun clearOps() {
@@ -321,7 +329,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 scenes = repo.scenes(),
                 quick = repo.store.quickActions.split(",").filter { q -> q.isNotEmpty() },
                 sceneLogs = repo.sceneLogs(),
-                ops = Ledger.ops(getApplication(), repo.vin(), 60),
+                ops = Ledger.ops(getApplication(), repo.vin(), 200),
                 history = repo.history(),
                 ledger = Ledger.months(getApplication(), repo.vin()),
                 ledgerYear = Ledger.year(getApplication(), repo.vin()),
@@ -699,7 +707,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun unlock(force: Boolean = false) {
-        if (!force && repo.store.confirmRisky) {
+        if (!force && repo.store.unlockConfirm) {
             askConfirm("解锁车门？", "车辆解锁后任何人都可以拉门进入，请确认车辆在你的视线范围内。", "确认解锁") { unlock(true) }
             return
         }
@@ -719,7 +727,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun trunk(on: Boolean, force: Boolean = false) {
-        if (on && !force && repo.store.confirmRisky) {
+        if (on && !force && repo.store.trunkConfirm) {
             askConfirm("打开后备箱？", "后备箱即将开启，请确认车尾附近没有人和障碍物。", "确认打开") { trunk(true, true) }
             return
         }
@@ -738,7 +746,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else -> "车窗已全开"
         }
         // 关窗是安全动作直接执行；开窗、微开和半开按防误触设置确认
-        if (v != "0" && !force && repo.store.confirmRisky) {
+        if (v != "0" && !force && repo.store.windowConfirm) {
             askConfirm("降下车窗？", "车窗打开后会改变车内防盗与防雨状态，确认现在执行「$name」？", "确认执行") { windows(v, true) }
             return
         }
@@ -1066,16 +1074,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- 安全、偏好、数据管理与在线更新 ----------
 
-    fun setConfirmRisky(on: Boolean) {
-        repo.store.confirmRisky = on
-        _st.update { it.copy(confirmRisky = on) }
-        op("setting", if (on) "开启危险动作确认" else "关闭危险动作确认", 1)
-    }
-
-    fun setWidgetConfirm(on: Boolean) {
-        repo.store.widgetConfirm = on
-        _st.update { it.copy(widgetConfirm = on) }
-        op("setting", if (on) "开启小组件确认" else "关闭小组件确认", 1)
+    /** kind: unlock / trunk / window / charger / widget / tile，六个确认开关各自独立。 */
+    fun setConfirm(kind: String, on: Boolean) {
+        val s = repo.store
+        val label = when (kind) {
+            "unlock" -> { s.unlockConfirm = on; "解锁车门" }
+            "trunk" -> { s.trunkConfirm = on; "开后备箱" }
+            "window" -> { s.windowConfirm = on; "降下车窗" }
+            "charger" -> { s.chargerConfirm = on; "解锁充电枪" }
+            "widget" -> { s.widgetConfirm = on; "桌面小组件" }
+            "tile" -> { s.tileConfirm = on; "控制中心磁贴" }
+            else -> return
+        }
+        _st.update {
+            it.copy(
+                unlockConfirm = s.unlockConfirm,
+                trunkConfirm = s.trunkConfirm,
+                windowConfirm = s.windowConfirm,
+                chargerConfirm = s.chargerConfirm,
+                widgetConfirm = s.widgetConfirm,
+                tileConfirm = s.tileConfirm
+            )
+        }
+        op("setting", if (on) "开启${label}确认" else "关闭${label}确认", 1)
     }
 
     /** 返回 true 表示开关已生效；设备没有安全锁屏时提示先设置锁屏密码。 */
@@ -1144,8 +1165,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 tireUnitKpa = false,
                 preferDynamicRange = false,
                 mapPreference = "auto",
-                confirmRisky = false,
+                unlockConfirm = false,
+                trunkConfirm = false,
+                windowConfirm = false,
+                chargerConfirm = false,
                 widgetConfirm = false,
+                tileConfirm = false,
                 appLockEnabled = false,
                 autoCheckUpdate = false
             )
@@ -1176,6 +1201,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importLedger(text: String) = ledgerIO.importCsv(text)
 
     fun clearLedgerData() = ledgerIO.clear()
+
+    // ---------- 设置备份：实现整体在 SettingsIO.kt ----------
+
+    private val settingsIO by lazy {
+        SettingsIO(getApplication(), viewModelScope, repo, ::say, ::fail, ::op) { afterSettingsImport() }
+    }
+
+    fun exportSettings() = settingsIO.export()
+
+    fun importSettings(text: String) = settingsIO.import(text)
+
+    /** 导入后把偏好、主题和桌面图标重新对齐一次，界面立刻变过来。 */
+    private fun afterSettingsImport() {
+        val s = repo.store
+        applyTheme(s.themeMode, notify = false)
+        _st.update {
+            it.copy(
+                packKwh = s.packKwh,
+                priceYuan = s.priceYuan,
+                pollSec = s.pollSec,
+                awayDelaySec = s.awayDelaySec,
+                tireUnitKpa = s.tireUnitKpa,
+                preferDynamicRange = s.preferDynamicRange,
+                mapPreference = s.mapPreference,
+                autoCheckUpdate = s.autoCheckUpdate,
+                quick = s.quickActions.split(",").filter { q -> q.isNotBlank() },
+                iconFollowPalette = s.iconFollowPalette,
+                unlockConfirm = s.unlockConfirm,
+                trunkConfirm = s.trunkConfirm,
+                windowConfirm = s.windowConfirm,
+                chargerConfirm = s.chargerConfirm,
+                widgetConfirm = s.widgetConfirm,
+                tileConfirm = s.tileConfirm
+            )
+        }
+        if (s.iconFollowPalette) {
+            runCatching { cn.imartin.leaplite.svc.IconSwitcher.apply(getApplication(), s.palette) }
+        }
+    }
+
     // ---------- 应用更新：实现整体在 UpdateCenter.kt ----------
 
     private val updates by lazy {

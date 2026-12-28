@@ -152,15 +152,27 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
             VRow("进入 App 需要应用锁", R.drawable.ic_v_lock) {
                 PillToggle(checked = st.appLockEnabled, onChange = { vm.setAppLock(it) })
             }
-            VRow("解锁/后备箱/开窗需确认", R.drawable.ic_v_shield) {
-                PillToggle(checked = st.confirmRisky, onChange = { vm.setConfirmRisky(it) })
+            VRow("解锁车门需确认", R.drawable.ic_v_unlock) {
+                PillToggle(checked = st.unlockConfirm, onChange = { vm.setConfirm("unlock", it) })
             }
-            VRow("桌面小组件危险键确认", R.drawable.ic_v_gear) {
-                PillToggle(checked = st.widgetConfirm, onChange = { vm.setWidgetConfirm(it) })
+            VRow("打开后备箱需确认", R.drawable.ic_v_trunk) {
+                PillToggle(checked = st.trunkConfirm, onChange = { vm.setConfirm("trunk", it) })
+            }
+            VRow("降下车窗需确认", R.drawable.ic_v_window) {
+                PillToggle(checked = st.windowConfirm, onChange = { vm.setConfirm("window", it) })
+            }
+            VRow("解锁充电枪需确认", R.drawable.ic_v_bolt) {
+                PillToggle(checked = st.chargerConfirm, onChange = { vm.setConfirm("charger", it) })
+            }
+            VRow("桌面小组件需确认", R.drawable.ic_v_gear) {
+                PillToggle(checked = st.widgetConfirm, onChange = { vm.setConfirm("widget", it) })
+            }
+            VRow("控制中心磁贴需确认", R.drawable.ic_v_shield) {
+                PillToggle(checked = st.tileConfirm, onChange = { vm.setConfirm("tile", it) })
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "应用锁用系统指纹/人脸/密码；切后台超 1 分钟重锁。默认全部一步直达，上面两项打开后才对危险动作二次确认。",
+                "应用锁用系统指纹/人脸/密码；切后台超 1 分钟重锁。六项各自独立、默认全关；上锁、关后备箱、关窗是安全动作，始终一步直达，只拦危险方向。",
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp, lineHeight = 16.sp),
                 color = D.ink3
             )
@@ -273,14 +285,17 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
     val currentVehicle = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
     val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(currentVehicle, st.state)
     val supportedQuickIds = QUICK_IDS.filter { capabilities.supportsQuickAction(it) }
-    // 系统文件选择器：读回导出的 CSV 文本再交给账本合并
+    // 系统文件选择器：账本 CSV 或设置备份 JSON，按内容首字符分流
     val pickCsv = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching {
             ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
         }.getOrNull()
-        if (text.isNullOrBlank()) vm.note("读不到这个文件，换个位置再试")
-        else vm.importLedger(text)
+        when {
+            text.isNullOrBlank() -> vm.note("读不到这个文件，换个位置再试")
+            text.trimStart().startsWith("{") -> vm.importSettings(text)
+            else -> vm.importLedger(text)
+        }
     }
     Screen {
         VCard(pad = 12) {
@@ -657,11 +672,22 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             CardHead("数据备份与恢复", if (st.ledgerDays > 0) "${st.ledgerDays} 天记录" else "暂无记录", icon = R.drawable.ic_v_chart, note = "CSV 可直接用 Excel 打开，换机或清数据前建议先导一份")
             Btn("导出账本 CSV") { vm.exportLedger() }
             Spacer(Modifier.height(8.dp))
-            Btn("从 CSV 导入恢复") {
-                pickCsv.launch(arrayOf("text/*", "text/csv", "text/comma-separated-values", "application/csv", "application/vnd.ms-excel"))
+            Btn("导出设置备份") { vm.exportSettings() }
+            Spacer(Modifier.height(8.dp))
+            Btn("从文件导入恢复") {
+                pickCsv.launch(
+                    arrayOf(
+                        "text/*", "text/csv", "application/json",
+                        "text/comma-separated-values", "application/csv", "application/vnd.ms-excel"
+                    )
+                )
             }
             Spacer(Modifier.height(8.dp))
-            Text("导出走系统分享保存；重复导入自动跳过已有记录。", style = T.cap.copy(fontSize = 11.sp), color = D.ink3)
+            Text(
+                "账本 CSV 走分享另存；设置备份只含外观、阈值和六个确认开关，不含账号、口令、VIN 与应用锁。导入时按内容自动分辨是哪种文件，重复导入自动跳过已有记录。",
+                style = T.cap.copy(fontSize = 11.sp),
+                color = D.ink3
+            )
 
             Box(Modifier.fillMaxWidth().padding(vertical = 14.dp).height(1.dp).background(D.line))
             Text("本机数据维护", style = T.capM.copy(fontSize = 12.5.sp), color = D.ink2)

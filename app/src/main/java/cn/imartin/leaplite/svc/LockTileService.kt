@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
  * 两个安全考虑：
  * 1. 动手前先读一次真车况。本地缓存可能是几小时前同步的，拿过期状态做开关判断，
  *    有可能把「已经锁着」误判成「开着」而去解锁——那一下就把门打开了。
- * 2. 解锁是开门动作，沿用小组件的确认开关（默认关，可在设置里打开）：打开后要在面板里一步把门解开，太危险。
+ * 2. 解锁是开门动作，走磁贴自己的确认开关（默认关，可在设置里单独打开）：打开后要在面板里一步把门解开，太危险。
  *    读不到车况时按「已上锁」处理，宁可多锁一次，不往解锁那边猜。
  *
  * 反馈设计：磁贴主文字（label）直接显示当前状态和进行中的动作。
@@ -116,7 +116,7 @@ class LockTileService : TileService() {
             // 已上锁 → 解锁；未上锁 → 上锁。这里别取反，取反了就成了"锁的再锁、开的再开"
             val unlock = locked
 
-            if (unlock && repo.store.widgetConfirm) {
+            if (unlock && repo.store.tileConfirm) {
                 // 开门先确认：拉起的透明页会自己弹那张确认卡，这里只负责折叠面板
                 busy = false
                 withContext(Dispatchers.Main) {

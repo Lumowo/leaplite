@@ -70,6 +70,7 @@ import cn.imartin.leaplite.ui.DiagScreen
 import cn.imartin.leaplite.ui.DvrCorrectScreen
 import cn.imartin.leaplite.ui.EnergyScreen
 import cn.imartin.leaplite.ui.HomeScreen
+import cn.imartin.leaplite.ui.HistoryAllScreen
 import cn.imartin.leaplite.ui.LocationScreen
 import cn.imartin.leaplite.ui.LoginScreen
 import cn.imartin.leaplite.ui.MoreScreen
@@ -100,6 +101,7 @@ private val SUB_TITLES = mapOf(
     "automate" to "自动化",
     "diag" to "信号自检",
     "dvr" to "录像矫正",
+    "history_all" to "全部历史",
     "ops" to "操作记录",
     "settings" to "账号与车控",
     "app_settings" to "应用与数据"
@@ -330,7 +332,7 @@ private fun Root(startRoute: String?) {
                     when (route) {
                         "car" -> HomeScreen(st, vm) { route = it }
                         "climate" -> ClimateScreen(st, st.state, vm)
-                        "energy" -> EnergyScreen(st, st.state, vm)
+                        "energy" -> EnergyScreen(st, st.state, vm) { route = it }
                         "records" -> RecordsScreen(st, vm)
                         "more" -> MoreScreen(st, vm) { route = it }
                         "safety" -> SafetyScreen(st, st.state, vm)
@@ -342,6 +344,7 @@ private fun Root(startRoute: String?) {
                         "automate" -> AutomateScreen(st, vm)
                         "diag" -> DiagScreen(st.state, vm.repo)
                         "dvr" -> DvrCorrectScreen(vm)
+                        "history_all" -> HistoryAllScreen(vm)
                         "ops" -> OpsScreen(st, vm)
                         "settings" -> SettingsScreen(st, vm, vm.repo) {
                             vm.setWatching(false)

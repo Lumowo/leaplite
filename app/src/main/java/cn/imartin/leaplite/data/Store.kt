@@ -16,6 +16,21 @@ class Store(ctx: Context) {
                 .putBoolean("confirmDefaultOffApplied", true)
                 .apply()
         }
+        // 确认开关按动作与入口拆开：旧的一把总开关按原值分给四个子开关，
+        // 旧的小组件开关分给小组件与磁贴，随后删掉旧键，避免再被误读。
+        if (!sp.getBoolean("confirmSplitApplied", false)) {
+            val risky = sp.getBoolean("confirmRisky", false)
+            val widget = sp.getBoolean("widgetConfirm", false)
+            sp.edit()
+                .putBoolean("unlockConfirm", risky)
+                .putBoolean("trunkConfirm", risky)
+                .putBoolean("windowConfirm", risky)
+                .putBoolean("chargerConfirm", risky)
+                .putBoolean("tileConfirm", widget)
+                .putBoolean("confirmSplitApplied", true)
+                .remove("confirmRisky")
+                .apply()
+        }
     }
 
     fun load(s: Sess) {
@@ -271,15 +286,35 @@ class Store(ctx: Context) {
 
     // ---- 安全、显示偏好与更新 ----
 
-    /** App 内解锁、开后备箱、开窗前是否弹二次确认。默认关闭，车控一步直达。 */
-    var confirmRisky: Boolean
-        get() = sp.getBoolean("confirmRisky", false)
-        set(v) = sp.edit().putBoolean("confirmRisky", v).apply()
+    /** App 内解锁车门是否弹二次确认。默认关闭，一步直达。 */
+    var unlockConfirm: Boolean
+        get() = sp.getBoolean("unlockConfirm", false)
+        set(v) = sp.edit().putBoolean("unlockConfirm", v).apply()
 
-    /** 桌面小组件、快捷磁贴点解锁/开后备箱前是否弹二次确认。默认关闭，一步直达。 */
+    /** App 内打开后备箱是否弹二次确认（关闭后备箱始终一步直达）。 */
+    var trunkConfirm: Boolean
+        get() = sp.getBoolean("trunkConfirm", false)
+        set(v) = sp.edit().putBoolean("trunkConfirm", v).apply()
+
+    /** App 内降下车窗是否弹二次确认（关窗始终一步直达）。 */
+    var windowConfirm: Boolean
+        get() = sp.getBoolean("windowConfirm", false)
+        set(v) = sp.edit().putBoolean("windowConfirm", v).apply()
+
+    /** App 内解锁充电枪是否弹二次确认。 */
+    var chargerConfirm: Boolean
+        get() = sp.getBoolean("chargerConfirm", false)
+        set(v) = sp.edit().putBoolean("chargerConfirm", v).apply()
+
+    /** 桌面小组件点解锁、从关闭态开后备箱前是否弹二次确认。默认关闭，一步直达。 */
     var widgetConfirm: Boolean
         get() = sp.getBoolean("widgetConfirm", false)
         set(v) = sp.edit().putBoolean("widgetConfirm", v).apply()
+
+    /** 控制中心「轻驭车锁」磁贴解锁前是否弹二次确认（上锁始终一步直达）。 */
+    var tileConfirm: Boolean
+        get() = sp.getBoolean("tileConfirm", false)
+        set(v) = sp.edit().putBoolean("tileConfirm", v).apply()
 
     /** 进入 App 应用锁（走系统锁屏密码/指纹验证）。 */
     var appLockEnabled: Boolean
@@ -355,8 +390,12 @@ class Store(ctx: Context) {
             .putFloat("packKwh", 70f)
             .putFloat("priceYuan", 0.6f)
             .putString("quickActions", "find,climate,remind")
-            .putBoolean("confirmRisky", false)
+            .putBoolean("unlockConfirm", false)
+            .putBoolean("trunkConfirm", false)
+            .putBoolean("windowConfirm", false)
+            .putBoolean("chargerConfirm", false)
             .putBoolean("widgetConfirm", false)
+            .putBoolean("tileConfirm", false)
             .putBoolean("appLockEnabled", false)
             .putBoolean("tireUnitKpa", false)
             .putBoolean("preferDynamicRange", false)
