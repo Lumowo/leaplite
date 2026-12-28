@@ -38,7 +38,6 @@ import cn.imartin.leaplite.data.ConsumptionDay
 import cn.imartin.leaplite.data.DayDetail
 import cn.imartin.leaplite.data.TripRecord
 import cn.imartin.leaplite.data.Ledger
-import cn.imartin.leaplite.data.OpLog
 import cn.imartin.leaplite.vm.Ui
 import java.util.Locale
 
@@ -69,7 +68,6 @@ internal fun DayDetailDialog(
         }
     }
 
-    val allOps = detail?.ops ?: emptyList()
     var openTripForDay by remember { mutableStateOf<TripRecord?>(null) }
 
     Dialog(onDismissRequest = onClose) {
@@ -292,17 +290,8 @@ internal fun DayDetailDialog(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            DetailOpsSection(
-                ops = allOps,
-                loading = detail == null,
-                emptyText = "这个统计区间没有车控、刷新、设置或账号操作。",
-                filteredEmptyText = "重点操作没有异常；点右上角「全部记录」可看刷新和设置变更。",
-                onCopy = onCopy
-            )
-
-            Spacer(Modifier.height(11.dp))
             Text(
-                "区间按相邻快照计算，非完整自然日；操作流水保留最近 2000 条。",
+                "区间按相邻快照计算，非完整自然日。",
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                 color = D.ink3
             )
@@ -415,83 +404,11 @@ internal fun ChargeDetailDialog(
             }
 
             Spacer(Modifier.height(16.dp))
-            DetailOpsSection(
-                ops = detail?.ops ?: emptyList(),
-                loading = detail == null,
-                emptyText = "这次充电时间段内没有车控、刷新、设置或账号操作。",
-                filteredEmptyText = "重点操作没有异常；点右上角「全部记录」可看刷新和设置变更。",
-                onCopy = onCopy
-            )
-
-            Spacer(Modifier.height(11.dp))
             Text(
                 "充电段由连续上升的 SOC 采样合并；采样间隔过大或充电中出现明显掉电时，可能被拆成多段。",
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                 color = D.ink3
             )
-        }
-    }
-}
-@Composable
-internal fun DetailOpsSection(
-    ops: List<OpLog>,
-    loading: Boolean,
-    emptyText: String,
-    filteredEmptyText: String,
-    onCopy: () -> Unit
-) {
-    var showAll by remember { mutableStateOf(false) }
-    var openOp by remember(showAll) { mutableStateOf(-1) }
-    val visibleOps = if (showAll) {
-        ops
-    } else {
-        ops.filter { it.ok != 1 || it.kind == "cmd" || it.kind == "auth" || it.kind == "io" }
-    }
-
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        DetailSectionTitle(
-            "操作记录",
-            if (loading) "读取中" else "${visibleOps.size}/${ops.size} 条",
-            modifier = Modifier.weight(1f)
-        )
-        if (ops.isNotEmpty()) {
-            Text(
-                if (showAll) "只看重点" else "全部记录",
-                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                color = D.accent,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(D.accentSoft)
-                    .pressable {
-                        showAll = !showAll
-                        openOp = -1
-                    }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            )
-        }
-    }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(D.bg)
-            .padding(horizontal = 12.dp)
-    ) {
-        when {
-            loading -> DetailEmptyText("正在读取操作记录…")
-            visibleOps.isEmpty() && ops.isEmpty() -> DetailEmptyText(emptyText)
-            visibleOps.isEmpty() -> DetailEmptyText(filteredEmptyText)
-            else -> visibleOps.forEachIndexed { i, op ->
-                if (i > 0) {
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
-                }
-                OpRow(
-                    o = op,
-                    expanded = openOp == i,
-                    onTap = { openOp = if (openOp == i) -1 else i },
-                    onCopy = onCopy
-                )
-            }
         }
     }
 }

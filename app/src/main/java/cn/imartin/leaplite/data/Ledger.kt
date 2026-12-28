@@ -66,18 +66,16 @@ data class DayCharge(
     val allocatedKwh: Double
 )
 
-/** 每日详情：耗电估算、区间内充电和操作流水。 */
+/** 每日详情：耗电估算、区间内充电段和行程轨迹。 */
 data class DayDetail(
     val consumption: ConsumptionDay,
     val charges: List<DayCharge>,
-    val ops: List<OpLog>,
     val trips: List<TripRecord> = emptyList()
 )
 
-/** 单次充电详情：合并后的充电段、采样统计和同区间操作流水。 */
+/** 单次充电详情：合并后的充电段、采样统计与峰值功率。 */
 data class ChargeDetail(
     val session: ChargeSession,
-    val ops: List<OpLog>,
     val sampleCount: Int,
     val maxKw: Double?
 )
@@ -209,35 +207,6 @@ object Ledger {
             db(ctx).rawQuery(
                 "SELECT ts,kind,label,ok,detail FROM op WHERE vin=? ORDER BY ts DESC, id DESC LIMIT $limit",
                 arrayOf(vin)
-            ).use { c ->
-                while (c.moveToNext()) {
-                    out.add(
-                        OpLog(
-                            c.getLong(0), c.getString(1), c.getString(2), c.getInt(3),
-                            if (c.isNull(4)) null else c.getString(4)
-                        )
-                    )
-                }
-            }
-        }
-        return out
-    }
-
-    /** 某个时间区间内的操作记录，新的在前；每日详情用，不影响全局最近 60 条状态。 */
-    fun opsBetween(
-        ctx: Context,
-        vin: String?,
-        startTs: Long,
-        endTs: Long,
-        limit: Int = 300
-    ): List<OpLog> {
-        if (vin.isNullOrEmpty() || endTs < startTs) return emptyList()
-        val out = ArrayList<OpLog>()
-        runCatching {
-            db(ctx).rawQuery(
-                "SELECT ts,kind,label,ok,detail FROM op " +
-                    "WHERE vin=? AND ts>=? AND ts<=? ORDER BY ts DESC, id DESC LIMIT ?",
-                arrayOf(vin, startTs.toString(), endTs.toString(), limit.toString())
             ).use { c ->
                 while (c.moveToNext()) {
                     out.add(
@@ -469,7 +438,7 @@ object Ledger {
         else sorted.take(limit)
     }
 
-    /** 单日详情：耗电卡片对应的快照区间、区间内充电段和操作流水。 */
+    /** 单日详情：耗电卡片对应的快照区间、区间内充电段和行程轨迹。 */
     fun dayDetail(ctx: Context, vin: String?, day: ConsumptionDay): DayDetail {
         val charges = if (vin.isNullOrEmpty()) {
             emptyList()
@@ -479,14 +448,12 @@ object Ledger {
                 if (kwh >= 0.05) DayCharge(session, kwh) else null
             }.sortedBy { it.session.startTs }
         }
-        val ops = opsBetween(ctx, vin, day.startTs, day.endTs)
         val trips = if (vin.isNullOrEmpty()) emptyList() else tripsBetween(ctx, vin, day.startTs, day.endTs)
-        return DayDetail(day, charges, ops, trips)
+        return DayDetail(day, charges, trips)
     }
 
-    /** 单次充电详情：采样点数、峰值功率和同一时间段的操作记录。 */
+    /** 单次充电详情：采样点数与峰值功率。 */
     fun chargeDetail(ctx: Context, vin: String?, session: ChargeSession): ChargeDetail {
-        val ops = opsBetween(ctx, vin, session.startTs, session.endTs)
         var sampleCount = 0
         var maxKw: Double? = null
         if (!vin.isNullOrEmpty()) {
@@ -506,7 +473,7 @@ object Ledger {
                 }
             }
         }
-        return ChargeDetail(session, ops, sampleCount, maxKw)
+        return ChargeDetail(session, sampleCount, maxKw)
     }
 
     /** 充电段跨越日快照边界时，按时间重叠比例把估算电量分摊到对应区间。 */

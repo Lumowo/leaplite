@@ -483,7 +483,7 @@ internal fun MonthDetailDialog(monthKey: String, vm: MainViewModel, onClose: () 
                 appendLine("${d.day} 耗电摘要")
                 appendLine("行驶 ${String.format(Locale.CHINA, "%.1f", d.km)} km · 估算耗电 ${String.format(Locale.CHINA, "%.1f", d.usedKwh)} kWh")
                 detailCache?.let { dd ->
-                    appendLine("当日充电 ${dd.charges.size} 次 · 本机操作 ${dd.ops.size} 条")
+                    appendLine("当日充电 ${dd.charges.size} 次 · 行程 ${dd.trips.size} 段")
                 }
             }
             clipboardSafeCopy(ctx, text)
