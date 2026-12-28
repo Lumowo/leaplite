@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.R
 import cn.imartin.leaplite.data.CarState
-import cn.imartin.leaplite.data.Sample
 import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
 import java.text.SimpleDateFormat
@@ -122,8 +121,6 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
     val locked = s?.locked == true
     val now = rememberNow()
     val stale = st.updatedAt > 0 && now - st.updatedAt > 3 * 60_000L
-    val week = Sample.within(st.history, 7, now)
-    val series = Sample.dailySoc(week, 7, now)
     Screen(onRefresh = { vm.refresh(report = true) }, refreshing = st.loading) {
         // 头部：车标 + 车型/状态，右侧定位；底部一条发丝线做分区
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -342,25 +339,6 @@ fun HomeScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
                         ) { runQuick(id, vm, go) }
                     }
                 }
-            }
-        }
-        Gap(8)
-
-        // 近 7 天电量趋势
-        VCard(pad = 12) {
-            CardHead("近 7 天电量趋势", "查看更多 ›", onClick = { go("records") })
-            if (series.size < 2) {
-                Text(
-                    "每次刷新车况会记一个点（10 分钟合并），攒两天就能画出趋势。",
-                    style = T.cap,
-                    color = D.ink3
-                )
-            } else {
-                HomeTrendChart(
-                    series.map { it.second },
-                    Modifier.fillMaxWidth().height(72.dp)
-                )
-                XRow(series.map { it.first })
             }
         }
         Gap(8)

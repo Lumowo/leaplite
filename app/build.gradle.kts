@@ -102,6 +102,4 @@ dependencies {
     // ---- 视觉层：图表（趋势平滑曲线）----
     // 骨架微光沿用 ScreensHome 里自写的静态占位条，不引入 shimmer 库；
     // 脉冲动画已按"朴素"要求撤掉，Lottie 也不再需要。
-    implementation("com.patrykandpatrick.vico:compose:3.4.0")
-    implementation("com.patrykandpatrick.vico:compose-m3:3.4.0")
 }

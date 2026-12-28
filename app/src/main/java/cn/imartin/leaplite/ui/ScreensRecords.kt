@@ -184,7 +184,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
         }
         Gap(8)
 
-        Section("电池")
+        Section("电池与油量")
         // 电池健康度 SoH 估算
         VCard(pad = 12) {
             val ctx = LocalContext.current
@@ -268,6 +268,9 @@ fun RecordsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             )
         }
         Gap(8)
+        FuelCard(st.state)
+        Gap(8)
+        Section("充电与耗电记录")
         // 近六周电耗
         VCard(pad = 12) {
             CardHead("近六周百公里电耗", t?.weekly?.lastOrNull()?.let {
@@ -287,6 +290,10 @@ fun RecordsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                 XRow(w.map { it.first.takeLast(5) })
             }
         }
+        Gap(8)
+        ChargeHistoryCard(st, vm, go)
+        Gap(8)
+        ConsumptionHistoryCard(st, vm, go)
         Gap(8)
 
         Section("账本")
