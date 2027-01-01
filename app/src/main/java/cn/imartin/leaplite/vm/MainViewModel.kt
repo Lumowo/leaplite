@@ -4,15 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cn.imartin.leaplite.data.CarState
-import cn.imartin.leaplite.data.ChargePlan
 import cn.imartin.leaplite.data.Ledger
 import cn.imartin.leaplite.data.PoiSpot
 import cn.imartin.leaplite.data.PreparePreset
+import cn.imartin.leaplite.data.QuickAction
 import cn.imartin.leaplite.data.Repo
-import cn.imartin.leaplite.data.Sample
-import cn.imartin.leaplite.data.Scene
-import cn.imartin.leaplite.data.TrendInfo
-import cn.imartin.leaplite.data.UpdateChecker
 import cn.imartin.leaplite.data.VehicleInfo
 import cn.imartin.leaplite.svc.RemindEval
 import cn.imartin.leaplite.svc.WidgetUpdate
@@ -24,86 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class Ui(
-    val loggedIn: Boolean = false,
-    val loading: Boolean = false,
-    /** 有一条车控指令正在路上：界面立刻显示「正在下发」，不让人以为点了没反应 */
-    val busy: Boolean = false,
-    val state: CarState? = null,
-    val updatedAt: Long = 0L,
-    val msg: String? = null,
-    val msgId: Long = 0L,
-    val err: String? = null,
-    val vehicles: List<VehicleInfo> = emptyList(),
-    val plan: ChargePlan? = null,
-    val trend: TrendInfo? = null,
-    val photo: ByteArray? = null,
-    val pinSet: Boolean = false,
-    val watching: Boolean = false,
-    val scenes: List<Scene> = emptyList(),
-    val quick: List<String> = emptyList(),
-    val history: List<Sample> = emptyList(),
-    val themeMode: Int = 0,
-    val dark: Boolean = false,
-    /** 配色下标，见 ui/Palettes.all */
-    val palette: Int = 0,
-    /** 桌面图标是否跟随配色 */
-    val iconFollowPalette: Boolean = false,
-    /** 刚发过"停止预热"，但车端还在加热：用来提示关不掉 */
-    val ptcOffTried: Boolean = false,
-    /** "读计划"正在请求：按钮要变成读取中，避免点了没反应 */
-    val planBusy: Boolean = false,
-    /** "更新"记录正在请求 */
-    val trendBusy: Boolean = false,
-    /** 本机账本：近 6 个月里程 / 充电估算 */
-    val ledger: List<cn.imartin.leaplite.data.PeriodStat> = emptyList(),
-    /** 今年累计 */
-    val ledgerYear: cn.imartin.leaplite.data.PeriodStat? = null,
-    /** 账本里攒了多少天快照 */
-    val ledgerDays: Int = 0,
-    /** 充电历史（本机快照合并出来的） */
-    val sessions: List<cn.imartin.leaplite.data.ChargeSession> = emptyList(),
-    /** 耗电历史（日快照和充电段合并估算） */
-    val consumptions: List<cn.imartin.leaplite.data.ConsumptionDay> = emptyList(),
-    /** 账本口径：电池容量（kWh） */
-    val packKwh: Double = 70.0,
-    /** 账本口径：电费单价（元/度） */
-    val priceYuan: Double = 0.6,
-    /** 离车值守轮询间隔（秒） */
-    val pollSec: Int = 60,
-    /** 驻车后等待多少秒才认定离车（秒） */
-    val awayDelaySec: Int = 90,
-    /** 位置场景最近几次触发（本机记录，新的在前） */
-    val sceneLogs: List<String> = emptyList(),
-    /** 本机操作记录：车控、设置、导入导出、登录，新的在前 */
-    val ops: List<cn.imartin.leaplite.data.OpLog> = emptyList(),
-    /** 全局二次确认弹窗（危险车控、清空数据共用） */
-    val confirmTitle: String? = null,
-    val confirmBody: String = "",
-    val confirmLabel: String = "确认执行",
-    val tireUnitKpa: Boolean = false,
-    val preferDynamicRange: Boolean = false,
-    val mapPreference: String = "auto",
-    val unlockConfirm: Boolean = false,
-    val trunkConfirm: Boolean = false,
-    val windowConfirm: Boolean = false,
-    val chargerConfirm: Boolean = false,
-    val widgetConfirm: Boolean = false,
-    val tileConfirm: Boolean = false,
-    val appLockEnabled: Boolean = false,
-    val autoCheckUpdate: Boolean = false,
-    val updateChecking: Boolean = false,
-    val updateStatus: String? = null,
-    val latestRelease: UpdateChecker.ReleaseInfo? = null,
-    val updateDownloading: Boolean = false,
-    val updateProgress: Int = 0,
-    val updateHasApk: Boolean = false,
-    val recentErrors: List<String> = emptyList(),
-    val carAlias: String = "",
-    /** 行程加速采样 Boost 截止时刻（毫秒），0 表示未开启 */
-    val boostUntil: Long = 0L
-)
-
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val repo = Repo.get(app)
@@ -113,7 +29,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _st = MutableStateFlow(
         Ui(
-            loggedIn = repo.loggedIn(),
+            loggedIn = repo.loggedIn(), activeVin = repo.vin(),
             pinSet = repo.hasPin(),
             watching = repo.store.remindEnabled,
             scenes = repo.scenes(),
@@ -246,7 +162,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 已经提示过一次"写不进库"，避免每条操作都弹同一句话 */
     private var opWarned = false
 
-    /** ok：1 成功 / 0 失败 / 2 云端受理但车况没变（未确认） */
+    /** ok：1 成功 / 0 失败 / 2 结果未确认（例如缺少车况信号） */
     private fun op(kind: String, label: String, ok: Int, detail: String? = null) {
         val written = Ledger.op(getApplication(), repo.vin(), kind, label, ok, detail)
         _st.update { it.copy(ops = Ledger.ops(getApplication(), repo.vin(), 200)) }
@@ -320,7 +236,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun boot() {
         _st.update {
             it.copy(
-                loggedIn = repo.loggedIn(),
+                loggedIn = repo.loggedIn(), activeVin = repo.vin(),
                 pinSet = repo.hasPin(),
                 watching = repo.store.remindEnabled,
                 scenes = repo.scenes(),
@@ -336,7 +252,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 packKwh = repo.store.packKwh,
                 priceYuan = repo.store.priceYuan,
                 pollSec = repo.store.pollSec,
-            awayDelaySec = repo.store.awayDelaySec
+                awayDelaySec = repo.store.awayDelaySec
             )
         }
         repo.cachedState()?.let { (cached, at) ->
@@ -429,6 +345,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _st.update {
                 it.copy(
                     state = s,
+                    activeVin = repo.vin(),
                     updatedAt = System.currentTimeMillis(),
                     loggedIn = true,
                     ptcOffTried = heating && it.ptcOffTried,
@@ -498,17 +415,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val s = loadState()
             _st.update { it.copy(loading = false) }
             if (s == null) return@launch
-            val issues = RemindEval.issues(s, repo.store, cabin = true)
-            if (issues.isEmpty()) {
-                val parts = RemindEval.okParts(s, repo.store, cabin = true)
-                val text = if (parts.isEmpty()) "检查完成，当前没有异常" else "检查通过 · " + parts.joinToString(" · ")
-                say(text)
-                op("read", "立即检查", 1, text)
-            } else {
-                val text = issues.joinToString(" · ")
-                fail("检查到问题：$text")
-                op("read", "立即检查", 0, text)
+            val assessment = RemindEval.assess(s, repo.store, cabin = true)
+            val text = assessment.manualMessage
+            if (assessment.issues.isNotEmpty()) fail(text) else say(text)
+            val status = when {
+                assessment.issues.isNotEmpty() -> 0
+                assessment.unknown.isNotEmpty() || assessment.normal.isEmpty() -> 2
+                else -> 1
             }
+            op("read", "立即检查", status, text)
         }
     }
 
@@ -535,7 +450,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadVehicles() {
         viewModelScope.launch {
             runCatching { repo.vehicles() }
-                .onSuccess { list -> _st.update { it.copy(vehicles = list, pinSet = repo.hasPin()) } }
+                .onSuccess { list ->
+                    _st.update {
+                        it.copy(
+                            vehicles = list, activeVin = repo.vin(), pinSet = repo.hasPin(),
+                            carAlias = repo.store.carAlias(repo.vin())
+                        )
+                    }
+                }
         }
     }
 
@@ -544,7 +466,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.useVehicle(v)
         _st.update {
             it.copy(
-                state = null, updatedAt = 0L, trend = null, photo = null,
+                activeVin = v.vin, state = null, updatedAt = 0L, trend = null, photo = null,
                 ledger = Ledger.months(getApplication(), repo.vin()),
                 ledgerYear = Ledger.year(getApplication(), repo.vin()),
                 ledgerDays = Ledger.dayCount(getApplication(), repo.vin()),
@@ -611,7 +533,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _st.update { it.copy(loading = true) }
             runCatching { repo.login(phone, code) }
                 .onSuccess {
-                    _st.update { s -> s.copy(loggedIn = true, pinSet = repo.hasPin()) }
+                    _st.update {
+                        it.copy(
+                            loggedIn = true, activeVin = repo.vin(), pinSet = repo.hasPin(),
+                            carAlias = repo.store.carAlias(repo.vin()), quick = repo.store.quickActions.split(",")
+                        )
+                    }
                     say("登录成功")
                     op("auth", "登录", 1, phone)
                     refresh()
@@ -715,7 +642,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 一次收尾：先锁车再关窗，串行下发，只有一条结果。 */
     fun lockAndCloseWindows() = act(
         "已上锁 · 车窗已全关",
-        { s -> s.locked == true && s.windowsOpen == 0 }
+        { s -> s.locked == true && s.windowsClosed == true }
     ) {
         repo.cmd(110, mapOf("value" to "lock"), "已上锁")
         repo.cmd(230, mapOf("value" to "0"), "车窗已全关")
@@ -746,7 +673,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             askConfirm("降下车窗？", "车窗打开后会改变车内防盗与防雨状态，确认现在执行「$name」？", "确认执行") { windows(v, true) }
             return
         }
-        act(name, { s -> if (v == "0") s.windowsOpen == 0 else s.windowsOpen > 0 }) {
+        act(name, { s -> if (v == "0") s.windowsClosed == true else s.windowsOpen > 0 }) {
             repo.cmd(230, mapOf("value" to v), name)
         }
     }
@@ -1058,14 +985,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun updateScene(id: String, action: String, radius: Int) = sceneStore.update(id, action, radius)
     // ---------- 首页快捷按钮 ----------
 
-    fun setQuick(index: Int, id: String) {
-        val cur = _st.value.quick.toMutableList()
-        while (cur.size <= index) cur.add("find")
-        cur[index] = id
-        repo.store.quickActions = cur.joinToString(",")
-        _st.update { it.copy(quick = cur) }
-        say("第 ${index + 1} 个快捷按钮已换")
-        op("setting", "首页快捷 ${index + 1} → $id", 1)
+    fun setQuick(index: Int, action: QuickAction) {
+        val next = _st.value.quickLayout.replace(index, action) ?: return
+        repo.store.quickActions = next.joinToString(",")
+        _st.update { it.copy(quick = next) }
+        say("第 ${index + 1} 个快捷按钮已换为${action.label}")
+        op("setting", "首页快捷 ${index + 1} → ${action.id}", 1)
     }
 
     // ---------- 安全、偏好、数据管理与在线更新 ----------
@@ -1151,13 +1076,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun resetSettingsDefaults() {
         repo.store.resetPrefsToDefaults()
         applyTheme(0, notify = false)
-        repo.store.quickActions = "find,trunk,window,remind"
         _st.update {
             it.copy(
                 themeMode = 0,
                 packKwh = repo.store.packKwh,
                 priceYuan = repo.store.priceYuan,
-                quick = listOf("find", "trunk", "window", "remind"),
+                quick = QuickAction.defaults.map { it.id },
                 tireUnitKpa = false,
                 preferDynamicRange = false,
                 mapPreference = "auto",

@@ -26,7 +26,7 @@ import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
 
 @Composable
-fun AutomateScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
+fun AutomateScreen(st: Ui, vm: MainViewModel, openHistory: (HistoryTab) -> Unit) {
     var name by remember { mutableStateOf("家") }
     var radiusIdx by remember { mutableStateOf(1) }
     var actionIdx by remember { mutableStateOf(0) }
@@ -101,7 +101,7 @@ fun AutomateScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                     )
                 }
                 if (st.sceneLogs.size > 5) {
-                    SeeAllRow("查看全部 ${st.sceneLogs.size} 条") { go("history_all") }
+                    SeeAllRow("查看全部 ${st.sceneLogs.size} 条") { openHistory(HistoryTab.Scenes) }
                 }
             }
         }

@@ -55,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
@@ -941,7 +940,7 @@ fun DvrCorrectScreen(vm: MainViewModel) {
                         .fillMaxWidth()
                         .aspectRatio(videoW.toFloat() / videoH.coerceAtLeast(1).toFloat())
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF0F1214)),
+                        .background(D.stage),
                     contentAlignment = Alignment.Center
                 ) {
                     AndroidView(

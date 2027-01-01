@@ -3,7 +3,6 @@ package cn.imartin.leaplite.svc
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
@@ -70,14 +69,19 @@ class TipActivity : Activity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun render(text: String) {
+        // 浮条是深底浅字，取当前配色所属中性族的舞台色，换配色时黑条也跟着偏一点
+        val store = cn.imartin.leaplite.data.Repo.get(applicationContext).store
+        val neutral = cn.imartin.leaplite.ui.Neutrals.of(
+            cn.imartin.leaplite.ui.Palettes.of(store.palette).family, true
+        )
         val pill = TextView(this).apply {
             this.text = text
-            setTextColor(Color.WHITE)
+            setTextColor(neutral.onStage.toInt())
             textSize = 14f
             setPadding(dp(16), dp(10), dp(16), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(20).toFloat()
-                setColor(0xE6222226.toInt())
+                setColor(neutral.stage.toInt())
             }
         }
         val root = FrameLayout(this).apply {

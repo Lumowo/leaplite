@@ -1,7 +1,6 @@
 package cn.imartin.leaplite.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,33 +9,35 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import cn.imartin.leaplite.R
-import cn.imartin.leaplite.data.CarState
 import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
 import kotlinx.coroutines.delay
 import java.util.Locale
 
 @Composable
-fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel, go: (String) -> Unit = {}) {
-    var target by remember { mutableStateOf(st.plan?.percent ?: 80) }
+fun EnergyScreen(st: Ui, vm: MainViewModel) {
+    val s = st.state
+    var chosenLimit by remember(st.activeVin, st.plan?.percent) { mutableStateOf<Int?>(null) }
+    val target = chosenLimit ?: st.plan?.percent?.takeIf { it in 50..100 } ?: 80
     val begins = listOf("22:00", "23:00", "00:00")
     val ends = listOf("06:00", "07:00", "08:00")
     var begin by remember { mutableStateOf(begins.indexOf(st.plan?.begin).let { if (it < 0) 0 else it }) }
@@ -47,8 +48,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel, go: (String) -> Unit =
             ends.indexOf(p.end).takeIf { it >= 0 }?.let { end = it }
         }
     }
-    val currentVehicle = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
-    val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(currentVehicle, s)
+    val capabilities = st.capabilities
 
     // 预热：开关显示车端真实状态；刚按下去的那一下先乐观显示，等车况回来再对齐
     val heating = s?.batteryHeat == true || (s?.ptcKw ?: 0.0) > 0
@@ -66,98 +66,37 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel, go: (String) -> Unit =
 
     Screen(onRefresh = { vm.refresh(); vm.loadPlan() }, refreshing = st.loading || st.planBusy) {
         PageHead(
-            "能耗",
-            sub = when {
-                s?.charging == true -> "充电中"
-                (s?.chargeConn ?: 0) in 1..4 -> "已插枪 · 未充电"
-                else -> "未插枪"
-            },
+            "充电",
+            sub = s.chargeText,
             note = { StaleLine(st.updatedAt) }
         )
 
-        // 充电主卡：电量环 + 关键充电指标，开始/停止操作放在首屏
         val charging = s?.charging == true
         val plugged = (s?.chargeConn ?: 0) in 1..4
         val connectorText = when {
             s?.dcFast == true -> "直流快充"
             plugged -> "交流慢充"
+            s?.chargeConn == null -> "未上报"
             else -> "未连接"
         }
-        VCard(pad = 12) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RingGauge(
-                    ratio = ((s?.soc ?: 0.0) / 100.0).toFloat(),
-                    size = 84,
-                    stroke = 8,
-                    color = if (charging) D.accent else D.accent.copy(alpha = 0.55f),
-                    track = D.line
-                ) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            n0(s?.soc),
-                            style = T.ringNum,
-                            color = D.ink
-                        )
-                        Text(
-                            "%",
-                            style = T.capM.copy(fontSize = 11.sp),
-                            color = D.ink3,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
+        VCard() {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Text("当前电量", style = T.capM, color = D.ink3)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FitText(n0(s?.soc), T.display, D.ink, Modifier.weight(1f, fill = false).alignByBaseline(), minSize = 22f)
+                        Text(" %", style = T.bodyM, color = D.ink3, modifier = Modifier.alignByBaseline())
                     }
                 }
-
-                Spacer(Modifier.width(12.dp))
-
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "剩余续航",
-                            style = T.cap.copy(fontSize = 11.sp),
-                            color = D.ink3
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (plugged) D.accentSoft else D.bg)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                connectorText,
-                                style = T.micro.copy(fontSize = 9.sp),
-                                color = if (plugged) D.accent else D.ink3,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(1.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            n0(s?.range),
-                            style = T.num.copy(fontSize = 24.sp, letterSpacing = (-1.1).sp),
-                            color = D.ink
-                        )
-                        Text(
-                            " km",
-                            style = T.cap.copy(fontSize = 11.sp),
-                            color = D.ink3,
-                            modifier = Modifier.padding(bottom = 3.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(7.dp))
-                    Bar(
-                        ratio = ((s?.soc ?: 0.0) / 100.0).toFloat(),
-                        tint = if (charging) D.accent else D.accent.copy(alpha = 0.45f),
-                        height = 5
-                    )
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Text("剩余续航", style = T.capM, color = D.ink3)
+                    FitText("${n0(s?.range)} km", T.num, D.ink)
+                    Text(connectorText, style = T.cap, color = if (plugged) D.accent else D.ink3)
                 }
             }
-
-            Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
-            Spacer(Modifier.height(8.dp))
-
+            Gap(8)
+            BatteryBar(s?.soc, height = 10)
+            Gap(10)
             MiniStats(
                 listOf(
                     MiniSpec(
@@ -188,7 +127,7 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel, go: (String) -> Unit =
 
             Spacer(Modifier.height(10.dp))
             if (capabilities.canRemoteChargeSwitch) {
-                Btn(if (charging) "停止充电" else "开始充电") {
+                Btn(if (charging) "停止充电" else "开始充电", primary = true, enabled = !st.busy) {
                     vm.chargeSwitch(!charging)
                 }
             } else {
@@ -218,6 +157,35 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel, go: (String) -> Unit =
                     }
                 }
             }
+        }
+        Gap(8)
+
+        // 充电上限
+        VCard(pad = 12) {
+            CardHead("充电上限", "$target%", accent = true)
+            Slider(
+                value = target.toFloat(),
+                onValueChange = { chosenLimit = it.roundToInt() },
+                modifier = Modifier.semantics { contentDescription = "充电上限 $target%" },
+                valueRange = 50f..100f,
+                steps = 4,
+                colors = SliderDefaults.colors(
+                    thumbColor = D.accent, activeTrackColor = D.accent, inactiveTrackColor = D.line,
+                    activeTickColor = D.onAccent, inactiveTickColor = D.ink3
+                )
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("50%", style = T.cap, color = D.ink3)
+                Text("100%", style = T.cap, color = D.ink3)
+            }
+            Gap(8)
+            Btn("设为 $target%", enabled = !st.busy && !st.planBusy) { vm.setSoc(target) }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "修改充电上限不会影响已有预约时段。",
+                style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp),
+                color = D.ink3
+            )
         }
         Gap(8)
 
@@ -272,44 +240,6 @@ fun EnergyScreen(st: Ui, s: CarState?, vm: MainViewModel, go: (String) -> Unit =
         Gap(8)
 
         Section("充电计划")
-        // 充电上限
-        VCard(pad = 12) {
-            CardHead("充电上限", "$target%", accent = true)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                for (p in listOf(50, 60, 70, 80, 90, 100)) {
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (target == p) D.accentSoft else D.bg)
-                            .then(if (target == p) Modifier.border(1.dp, D.accent.copy(alpha = 0.28f), RoundedCornerShape(10.dp)) else Modifier)
-                            .pressable { target = p },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "$p%",
-                            style = if (target == p)
-                                T.capM.copy(fontSize = 12.sp)
-                            else
-                                T.cap.copy(fontSize = 12.sp),
-                            color = if (target == p) D.accent else D.ink2,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Btn("设为 $target%") { vm.setSoc(target) }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "修改充电上限不会影响已有预约时段。",
-                style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp),
-                color = D.ink3
-            )
-        }
-        Gap(8)
-
         // 预约充电
         VCard(pad = 12) {
             CardHead(

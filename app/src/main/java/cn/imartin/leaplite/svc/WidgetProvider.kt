@@ -13,6 +13,7 @@ import cn.imartin.leaplite.R
 import cn.imartin.leaplite.data.Ledger
 import cn.imartin.leaplite.data.Repo
 import cn.imartin.leaplite.ui.agoText
+import cn.imartin.leaplite.ui.Neutrals
 import cn.imartin.leaplite.ui.Palettes
 import cn.imartin.leaplite.ui.resolveDark
 import kotlinx.coroutines.CoroutineScope
@@ -92,15 +93,18 @@ class WidgetProvider : AppWidgetProvider() {
             )
             v.setTextViewText(R.id.w_car, carTag(repo))
             v.setTextViewText(R.id.w_soc, if (store.wSoc < 0) "--" else store.wSoc.toString())
+            // 桌面件是 RemoteViews，走不了 Compose 的 D 令牌：强调色、语义色和灰度都按当前配色在代码里补一份。
+            // 中性色取自 Neutrals（和 App 内同一张表），改族时两边一起变。
+            val spec = Palettes.of(store.palette)
+            val neutral = Neutrals.of(spec.family, dark)
+            val accentInt = (if (dark) spec.nightAccent else spec.dayAccent).toInt()
+            val warnInt = (if (dark) spec.nightWarn else spec.dayWarn).toInt()
+            val dangerInt = (if (dark) spec.nightDanger else spec.dayDanger).toInt()
+            val inkInt = neutral.ink.toInt()
+            val ink2Int = neutral.ink2.toInt()
             // 电量掉到 20% 以下直接染警示色：桌面上扫一眼就知道该充了，不用读数字
-            v.setTextColor(
-                R.id.w_soc,
-                when {
-                    store.wSoc < 0 -> if (dark) 0xFFFFFFFF.toInt() else 0xFF111114.toInt()
-                    store.wSoc <= 20 -> 0xFFB4451F.toInt()
-                    else -> if (dark) 0xFFFFFFFF.toInt() else 0xFF111114.toInt()
-                }
-            )
+            v.setTextColor(R.id.w_soc, if (store.wSoc in 0..20) warnInt else inkInt)
+            v.setTextColor(R.id.w_pct, ink2Int)
             // 状态只用图标表达：门锁看形状（闭上/开上），车窗和充电只在有情况时出现
             v.setImageViewResource(
                 R.id.w_st_lock,
@@ -115,12 +119,8 @@ class WidgetProvider : AppWidgetProvider() {
             // 以前只写 HH:mm，读到 11:26 的数据下午三点还写着 11:26，等于谎报新鲜。
             val now = System.currentTimeMillis()
             val flash = store.wMsg.isNotEmpty() && now - store.wMsgAt < MSG_MS
-            val ink = if (dark) 0xFFA3A3AA.toInt() else 0xFF6C6C73.toInt()
-            // 桌面件是 RemoteViews，走不了 Compose 的 D token：强调色要在代码里按当前配色补一份。
             // 六个格子统一用中性格子底，图标和标签全部走强调色，不再让"上锁"单独占一块实心深色：
             // 一处深、五处浅，桌面那一片看着是乱的，也和 App 内"浅底 + 彩色字"的按钮对不上。
-            val spec = Palettes.of(store.palette)
-            val accentInt = (if (dark) spec.nightAccent else spec.dayAccent).toInt()
             v.setTextColor(R.id.w_car, accentInt)
             ACTION_LABELS.forEach { v.setTextColor(it, accentInt) }
             // setColorFilter 是 RemoteViews 里给位图换色的标准做法。极少数机器上若被拦，
@@ -134,7 +134,7 @@ class WidgetProvider : AppWidgetProvider() {
             when {
                 flash -> {
                     timeText = store.wMsg
-                    timeColor = if (store.wMsgBad) 0xFFB3261E.toInt() else accentInt
+                    timeColor = if (store.wMsgBad) dangerInt else accentInt
                 }
                 store.wCharging && store.wKw > 0f -> {
                     timeText = String.format(Locale.CHINA, "充电 %.1f kW", store.wKw)
@@ -142,16 +142,16 @@ class WidgetProvider : AppWidgetProvider() {
                 }
                 store.wUpdated <= 0 -> {
                     timeText = "—"
-                    timeColor = ink
+                    timeColor = ink2Int
                 }
                 // 5 分钟内就报时刻，再早一律说"多久前"，一小时以上转警示色
                 age < 5 * 60_000L -> {
                     timeText = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(store.wUpdated))
-                    timeColor = ink
+                    timeColor = ink2Int
                 }
                 else -> {
                     timeText = agoText(age)
-                    timeColor = if (age >= 60 * 60_000L) 0xFFB4451F.toInt() else ink
+                    timeColor = if (age >= 60 * 60_000L) warnInt else ink2Int
                 }
             }
             v.setTextViewText(R.id.w_time, timeText)

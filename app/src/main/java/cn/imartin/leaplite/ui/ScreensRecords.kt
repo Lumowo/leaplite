@@ -1,6 +1,5 @@
 package cn.imartin.leaplite.ui
 
-import android.os.Build
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.window.Dialog
 import cn.imartin.leaplite.data.ConsumptionDay
@@ -13,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,19 +38,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.R
-import cn.imartin.leaplite.data.Repo
 import cn.imartin.leaplite.data.Sample
 import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
 import java.util.Locale
 
 @Composable
-fun RecordsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
+fun RecordsScreen(st: Ui, vm: MainViewModel, openHistory: (HistoryTab) -> Unit) {
     val t = st.trend
     val now = rememberNow()
     val week = Sample.within(st.history, 7, now)
@@ -65,6 +64,46 @@ fun RecordsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
     Screen(onRefresh = { vm.loadTrend() }, refreshing = st.trendBusy) {
         PageHead("统计", sub = "近 7 天 · 本机与云端周报")
 
+        VCard() {
+            CardHead("行驶里程", "全部记录 ›", trailingColor = D.accent, onClick = { openHistory(HistoryTab.Days) })
+            Text("过去 7 天 · 本机采样", style = T.cap, color = D.ink3)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (week.isEmpty()) "—" else String.format(Locale.CHINA, "%.0f", km7),
+                    style = T.numBig, color = D.ink, modifier = Modifier.alignByBaseline())
+                Text(" km", style = T.btn, color = D.ink3, modifier = Modifier.alignByBaseline())
+                Spacer(Modifier.weight(1f))
+                if (peak != null && peak.second > 0) {
+                    Text("${dayName(peak.first)}最高 ${peak.second.toInt()} km", style = T.cap, color = D.ink3)
+                }
+            }
+            Gap(8)
+            BarsRow(
+                values = days.map { it.second }, labels = days.map { dayName(it.first) },
+                maxHeight = 68, dim = D.accent, valueSuffix = " km"
+            )
+            XRow(days.map { it.first })
+            if (km7 <= 0.0) {
+                Gap(8)
+                Text("每天至少采集两次总里程，才能计算当日行驶里程。", style = T.cap, color = D.ink3)
+            }
+        }
+        Gap(9)
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            VCard(Modifier.weight(1f).fillMaxHeight()) {
+                Text("上周平均电耗", style = T.capM, color = D.ink3)
+                Gap(3)
+                FitText(n1(t?.hundredKmEc), T.numBig, D.ink, minSize = 18f)
+                Text("kWh/100 km", style = T.cap, color = D.ink3)
+            }
+            VCard(Modifier.weight(1f).fillMaxHeight()) {
+                Text("本月累计电费", style = T.capM, color = D.ink3)
+                Gap(3)
+                val fee = st.ledger.lastOrNull()?.takeIf { it.days > 0 }?.fee
+                FitText(fee?.let { String.format(Locale.CHINA, "%.2f", it) } ?: "—", T.numBig, D.ink, minSize = 16f)
+                Text("元 · 本机估算", style = T.cap, color = D.ink3)
+            }
+        }
+        Gap(9)
         // 电量主图
         VCard(pad = 12) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -112,58 +151,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
         }
         Gap(8)
 
-        Section("里程与电耗")
-        // 四格
-        VCard(pad = 12) {
-            CardHead(
-                "近 7 天数据",
-                "本机采样",
-                note = "里程按总里程差值算；电耗来自云端周报")
-            MiniStats(
-                listOf(
-                    MiniSpec(R.drawable.ic_v_chart, String.format(Locale.CHINA, "%.0f", km7), "km", "本机记录"),
-                    MiniSpec(
-                        R.drawable.ic_v_bolt,
-                        t?.hundredKmEc?.let { String.format(Locale.CHINA, "%.1f", it) } ?: "—",
-                        "",
-                        "kWh/100km"
-                    ),
-                    MiniSpec(
-                        R.drawable.ic_v_wave,
-                        t?.let {
-                            String.format(Locale.CHINA, "%.1f", (it.driverEc ?: 0.0) + (it.acEc ?: 0.0) + (it.otherEc ?: 0.0))
-                        } ?: "—",
-                        "kWh",
-                        "上周总耗电"
-                    ),
-                    MiniSpec(R.drawable.ic_v_clock, "${t?.deliveryDays ?: 0}", "天", "车龄")
-                )
-            )
-        }
-        Gap(8)
-
-        // 每日里程
-        VCard(pad = 12) {
-            CardHead(
-                "每日里程",
-                peak?.let { if (it.second > 0) "峰值 ${it.second.toInt()} km · ${dayName(it.first)}" else "还没有里程" })
-            BarsRow(
-                values = days.map { it.second },
-                labels = days.map { dayName(it.first) },
-                valueSuffix = " km"
-            )
-            XRow(days.map { it.first })
-            if (km7 <= 0.0) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "里程柱靠每次刷新的总里程差值算，跑两天就有了。",
-                    style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
-                    color = D.ink3
-                )
-            }
-        }
-        Gap(8)
-
+        Section("上周能耗")
         // 上周能耗拆分
         VCard(pad = 12) {
             CardHead(
@@ -174,9 +162,15 @@ fun RecordsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             val ac = t?.acEc ?: 0.0
             val other = t?.otherEc ?: 0.0
             val total = driver + ac + other
-            if (total <= 0.0) {
-                Text("云端暂未返回上周数据。", style = T.cap, color = D.ink3)
-            } else {
+            val hasBreakdown = t?.driverEc != null || t?.acEc != null || t?.otherEc != null
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("总耗电 ${if (hasBreakdown) n1(total) else "—"} kWh", style = T.capM, color = D.ink)
+                Text("车龄 ${t?.deliveryDays ?: "—"} 天", style = T.cap, color = D.ink3)
+            }
+            Gap(8)
+            if (!hasBreakdown) {
+                Text("云端暂未返回上周能耗明细。", style = T.cap, color = D.ink3)
+            } else if (total > 0.0) {
                 EnergyPart("驱动", R.drawable.ic_v_wind, driver, total, first = true)
                 EnergyPart("空调", R.drawable.ic_v_temp, ac, total)
                 EnergyPart("其它", R.drawable.ic_v_bolt, other, total)
@@ -291,9 +285,9 @@ fun RecordsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
             }
         }
         Gap(8)
-        ChargeHistoryCard(st, vm, go)
+        ChargeHistoryCard(st, vm, openHistory)
         Gap(8)
-        ConsumptionHistoryCard(st, vm, go)
+        ConsumptionHistoryCard(st, vm, openHistory)
         Gap(8)
 
         Section("账本")
@@ -370,7 +364,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                     style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 15.sp),
                     color = D.ink3
                 )
-                SeeAllRow("查看全部月份") { go("history_all") }
+                SeeAllRow("查看全部月份") { openHistory(HistoryTab.Months) }
                 drillMonth?.let { mk ->
                     MonthDetailDialog(monthKey = mk, vm = vm, onClose = { drillMonth = null })
                 }
@@ -498,5 +492,3 @@ internal fun MonthDetailDialog(monthKey: String, vm: MainViewModel, onClose: () 
         })
     }
 }
-
-

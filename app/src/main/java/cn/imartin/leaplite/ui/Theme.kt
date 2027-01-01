@@ -30,13 +30,17 @@ fun resolveDark(context: Context, mode: Int): Boolean = when (mode) {
  * 暖色那两套把 warn 压成暗琥珀、danger 加深一档，所以主按钮不会被误读成警告，
  * 也不会出现两套配色一眼分不出来。
  *
+ * 全站只有三种颜色：主题强调色（读数、"正常"、正常态的文字与图标）、
+ * warn（琥珀，提醒）和 danger（红，报警）。早先还有第四种"成功绿"，
+ * 换配色时它一动不动，界面看着像没跟主题走，已经整体并进强调色。
+ *
  * 所有值都是 mutableStateOf，切换时正在读它们的 Composable 会自动重组，
  * 因此 _st / 各页面不需要任何改动。
  */
 /**
  * 一套配色 = 强调色（白天/黑夜）+ 两个语义色 + 所属中性色族。
  *
- * 中性色不在这张表里重复：5 套配色按族共用三组（暖灰 / 冷灰 / 绿灰），
+ * 中性色不在这张表里重复：6 套配色按族共用三组（暖灰 / 冷灰 / 绿灰），
  * 所以加一套新配色只需要加 6 个强调色值和 4 个语义色，不用再填一遍底色。
  */
 data class PaletteSpec(
@@ -127,6 +131,66 @@ object Palettes {
     fun clamp(index: Int): Int = index.coerceIn(0, all.lastIndex)
 }
 
+/**
+ * 一套中性色：底色、卡片、文字、描边、深色舞台。
+ * 三族 × 明暗共 6 组，是 [D] 和桌面小组件（RemoteViews 走不了 Compose 令牌）唯一的取值处，
+ * 免得两边各写一份灰度，换族时只改一边。
+ */
+data class Neutral(
+    val bg: Long,
+    val card: Long,
+    val stage: Long,
+    val ink: Long,
+    val ink2: Long,
+    val ink3: Long,
+    val line: Long,
+    val trackBg: Long,
+    val onStage: Long,
+    val onStage2: Long
+)
+
+object Neutrals {
+
+    /** 0 绿灰 / 1 暖灰 / 2 冷灰，family 越界按暖灰处理 */
+    fun of(family: Int, dark: Boolean): Neutral = when (family) {
+        2 -> if (dark) Neutral(
+            0xFF101217, 0xFF1B1E26, 0xFF141A22,
+            0xFFEDF1F6, 0xFF9AA3AF, 0xFF929DAC,
+            0xFF262C34, 0xFF272C35,
+            0xFFF4F7FB, 0xB8F4F7FB
+        ) else Neutral(
+            0xFFF0F2F6, 0xFFFFFFFF, 0xFF111722,
+            0xFF171A1F, 0xFF4A5260, 0xFF626C7B,
+            0xFFE3E6EC, 0xFFEFF2F6,
+            0xFFF4F7FB, 0xB8F4F7FB
+        )
+
+        0 -> if (dark) Neutral(
+            0xFF0F1514, 0xFF1A211F, 0xFF121B19,
+            0xFFEAF2F0, 0xFF9AA8A3, 0xFF8F9F99,
+            0xFF27312D, 0xFF232C29,
+            0xFFF2F7F5, 0xB8F2F7F5
+        ) else Neutral(
+            0xFFF3F5F1, 0xFFFFFFFF, 0xFF12211E,
+            0xFF142421, 0xFF4C615C, 0xFF5D7069,
+            0xFFE2EAE6, 0xFFEEF2EE,
+            0xFFF2F7F5, 0xB8F2F7F5
+        )
+
+        else -> if (dark) Neutral(
+            0xFF12100E, 0xFF1D1917, 0xFF16120F,
+            0xFFF2EDEA, 0xFFA79C94, 0xFFA99C92,
+            0xFF2B2522, 0xFF241F1B,
+            0xFFF7F3F0, 0xB8F7F3F0
+        ) else Neutral(
+            0xFFF7F5F3, 0xFFFFFFFF, 0xFF17120F,
+            0xFF1B1714, 0xFF544B45, 0xFF726457,
+            0xFFE9E3DD, 0xFFF2EEEA,
+            0xFFF7F3F0, 0xB8F7F3F0
+        )
+    }
+}
+
 object D {
 
     private var dark by mutableStateOf(false)
@@ -137,7 +201,7 @@ object D {
     val palette: Int get() = paletteIndex
 
     // 初始值就取默认那套（石墨 + 冷灰），这样 apply 之前的首帧也不会闪一下别的色
-    var bg by mutableStateOf(Color(0xFFF5F6F8)); private set
+    var bg by mutableStateOf(Color(0xFFF0F2F6)); private set
     var card by mutableStateOf(Color(0xFFFFFFFF)); private set
     var stage by mutableStateOf(Color(0xFF111722)); private set
     var accent by mutableStateOf(Color(0xFF26272B)); private set
@@ -145,23 +209,22 @@ object D {
     var onAccent by mutableStateOf(Color(0xFFFFFFFF)); private set
     var ink by mutableStateOf(Color(0xFF171A1F)); private set
     var ink2 by mutableStateOf(Color(0xFF4A5260)); private set
-    var ink3 by mutableStateOf(Color(0xFF767E8C)); private set
+    var ink3 by mutableStateOf(Color(0xFF626C7B)); private set
     var line by mutableStateOf(Color(0xFFE3E6EC)); private set
     var warn by mutableStateOf(Color(0xFFB45309)); private set
     var danger by mutableStateOf(Color(0xFFB3261E)); private set
     var onStage by mutableStateOf(Color(0xFFF4F7FB)); private set
-    var onStage2 by mutableStateOf(Color(0x9EF4F7FB)); private set
+    var onStage2 by mutableStateOf(Color(0xB8F4F7FB)); private set
     var shadowSoft by mutableStateOf(Color(0x17000000)); private set
     var shadowSpot by mutableStateOf(Color(0x30000000)); private set
 
-    // ---- 首页美化专用 token：只被首页新组件读取，其他页面仍用上面的原值 ----
     /** 分段控件、图标底块的浅槽色 */
     var trackBg by mutableStateOf(Color(0xFFEFF2F6)); private set
 
     /** 卡片圆角 */
-    val r = 20.dp
+    val r = 18.dp
     /** 卡内层块圆角（卡里的次级方块、输入框、快捷入口） */
-    val rIn = 14.dp
+    val rIn = 12.dp
     /** 浮层圆角（确认弹窗、诊断浮层、方案编辑等 Dialog/Sheet，比卡片大一档） */
     val rSheet = 24.dp
 
@@ -183,43 +246,19 @@ object D {
         applyFamily(p.family, dark)
     }
 
-    /** 中性色三族：绿灰 / 暖灰 / 冷灰。强调色换了族，底色和文字跟着走，才不会脏。 */
+    /** 中性色三族：绿灰 / 暖灰 / 冷灰。表在 [Neutrals]，这里只负责搬进可变状态。 */
     private fun applyFamily(family: Int, dark: Boolean) {
-        when (family) {
-            2 -> if (dark) {
-                bg = Color(0xFF0F1216); card = Color(0xFF191E24); stage = Color(0xFF141A22)
-                ink = Color(0xFFEDF1F6); ink2 = Color(0xFF9AA3AF); ink3 = Color(0xFF6B7480)
-                line = Color(0xFF262C34); trackBg = Color(0xFF232830)
-                onStage = Color(0xFFF4F7FB); onStage2 = Color(0x9EF4F7FB)
-            } else {
-                bg = Color(0xFFF5F6F8); card = Color(0xFFFFFFFF); stage = Color(0xFF111722)
-                ink = Color(0xFF171A1F); ink2 = Color(0xFF4A5260); ink3 = Color(0xFF767E8C)
-                line = Color(0xFFE3E6EC); trackBg = Color(0xFFEFF2F6)
-                onStage = Color(0xFFF4F7FB); onStage2 = Color(0x9EF4F7FB)
-            }
-            0 -> if (dark) {
-                bg = Color(0xFF0F1514); card = Color(0xFF1A211F); stage = Color(0xFF121B19)
-                ink = Color(0xFFEAF2F0); ink2 = Color(0xFF9AA8A3); ink3 = Color(0xFF6B7A75)
-                line = Color(0xFF27312D); trackBg = Color(0xFF232C29)
-                onStage = Color(0xFFF2F7F5); onStage2 = Color(0x9EF2F7F5)
-            } else {
-                bg = Color(0xFFF3F5F1); card = Color(0xFFFFFFFF); stage = Color(0xFF12211E)
-                ink = Color(0xFF142421); ink2 = Color(0xFF4C615C); ink3 = Color(0xFF75867F)
-                line = Color(0xFFE2EAE6); trackBg = Color(0xFFEEF2EE)
-                onStage = Color(0xFFF2F7F5); onStage2 = Color(0x9EF2F7F5)
-            }
-            else -> if (dark) {
-                bg = Color(0xFF12100E); card = Color(0xFF1D1917); stage = Color(0xFF16120F)
-                ink = Color(0xFFF2EDEA); ink2 = Color(0xFFA79C94); ink3 = Color(0xFF7A6F67)
-                line = Color(0xFF2B2522); trackBg = Color(0xFF241F1B)
-                onStage = Color(0xFFF7F3F0); onStage2 = Color(0x9EF7F3F0)
-            } else {
-                bg = Color(0xFFF7F5F3); card = Color(0xFFFFFFFF); stage = Color(0xFF17120F)
-                ink = Color(0xFF1B1714); ink2 = Color(0xFF544B45); ink3 = Color(0xFF827568)
-                line = Color(0xFFE9E3DD); trackBg = Color(0xFFF2EEEA)
-                onStage = Color(0xFFF7F3F0); onStage2 = Color(0x9EF7F3F0)
-            }
-        }
+        val n = Neutrals.of(family, dark)
+        bg = Color(n.bg)
+        card = Color(n.card)
+        stage = Color(n.stage)
+        ink = Color(n.ink)
+        ink2 = Color(n.ink2)
+        ink3 = Color(n.ink3)
+        line = Color(n.line)
+        trackBg = Color(n.trackBg)
+        onStage = Color(n.onStage)
+        onStage2 = Color(n.onStage2)
     }
 }
 
@@ -238,10 +277,10 @@ object T {
     val h1 = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.5).sp)
 
     /** 页标题：PageHead 专用。全站所有页面标题只取这一个，不再各页手写 18sp。 */
-    val pageTitle = TextStyle(fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+    val pageTitle = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
 
     /** 页副标：页标题下面那行灰色小字。 */
-    val pageSub = TextStyle(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
+    val pageSub = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
     val h2 = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.2).sp)
     val body = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal)
     val bodyM = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
@@ -251,7 +290,7 @@ object T {
     /** 按钮文字：Btn 与各处自绘动作按钮共用，不要再手写 13sp。 */
     val btn = TextStyle(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp)
 
-    /** 仪表环内的主数字（电量百分比等），首页与能耗页共用同一个值。 */
+    /** 仪表环内的主数字（电量百分比等）。 */
     val ringNum = TextStyle(fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.Medium, letterSpacing = (-1.4).sp)
     val micro = TextStyle(fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
     val title = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.2).sp)

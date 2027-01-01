@@ -1,32 +1,33 @@
 package cn.imartin.leaplite.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -36,273 +37,162 @@ import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
 import kotlinx.coroutines.delay
 
-/** 通用输入框：带标题的卡片式输入，自动化页也在用。 */
-@Composable
-fun InputField(
-    label: String,
-    value: String,
-    keyboard: KeyboardType = KeyboardType.Text,
-    placeholder: String = "",
-    onValue: (String) -> Unit
-) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.fillMaxWidth()) {
-        Text(label, style = T.capM.copy(fontSize = 12.sp), color = D.ink2)
-        Spacer(Modifier.height(6.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(D.bg)
-                .padding(horizontal = 14.dp, vertical = 13.dp)
-        ) {
-            var focused by remember { mutableStateOf(false) }
-            BasicTextField(
-                value = value,
-                onValueChange = onValue,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
-                textStyle = T.bodyM.copy(color = D.ink),
-                cursorBrush = SolidColor(D.accent),
-                keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-                decorationBox = { inner ->
-                    Box {
-                        if (value.isEmpty() && !focused && placeholder.isNotEmpty()) {
-                            Text(placeholder, style = T.body, color = D.ink3, maxLines = 1)
-                        }
-                        inner()
-                    }
-                }
-            )
-        }
-    }
-}
-
-/**
- * 登录页的一行输入：左侧图标 + 可选前缀 + 输入区 + 右侧动作（获取验证码 / 倒计时）。
- * 两行共用一张卡片，中间用细线分隔，比两个独立卡片更紧凑也更好看。
- */
-@Composable
-private fun AuthRow(
-    icon: Int,
-    value: String,
-    placeholder: String,
-    keyboard: KeyboardType,
-    prefix: String? = null,
-    trailing: (@Composable () -> Unit)? = null,
-    onValue: (String) -> Unit
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 15.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        VIcon(icon, 18, D.ink3)
-        Spacer(Modifier.width(12.dp))
-        if (prefix != null) {
-            Text(prefix, style = T.bodyM, color = D.ink)
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.width(1.dp).height(16.dp).background(D.line))
-            Spacer(Modifier.width(10.dp))
-        }
-        var focused by remember { mutableStateOf(false) }
-        BasicTextField(
-            value = value,
-            onValueChange = onValue,
-            singleLine = true,
-            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
-            textStyle = T.bodyM.copy(color = D.ink),
-            cursorBrush = SolidColor(D.accent),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-            decorationBox = { inner ->
-                Box {
-                    if (value.isEmpty() && !focused && placeholder.isNotEmpty()) {
-                        Text(placeholder, style = T.body, color = D.ink3, maxLines = 1)
-                    }
-                    inner()
-                }
-            }
-        )
-        if (trailing != null) {
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.width(1.dp).height(16.dp).background(D.line))
-            Spacer(Modifier.width(10.dp))
-            trailing()
-        }
-    }
-}
-
 @Composable
 fun LoginScreen(st: Ui, vm: MainViewModel) {
-    var phone by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
-    var left by remember { mutableStateOf(0) }
-
-    LaunchedEffect(left) {
-        if (left > 0) {
-            delay(1000)
-            left -= 1
+    val phone = rememberTextFieldState()
+    val code = remember { TextFieldState() }
+    val codeFocus = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    var retryAt by rememberSaveable { mutableLongStateOf(0L) }
+    var seconds by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retryAt) {
+        while (true) {
+            val remaining = retryAt - SystemClock.elapsedRealtime()
+            seconds = ((remaining.coerceAtLeast(0L) + 999) / 1000).toInt()
+            if (seconds == 0) break
+            delay(remaining.coerceAtMost(1000L))
         }
     }
+    val phoneReady = phone.text.length == 11
+    val canSend = phoneReady && seconds == 0 && !st.loading
+    val canLogin = phoneReady && code.text.length >= 4 && !st.loading
+    fun login() {
+        if (!canLogin) return
+        focus.clearFocus()
+        vm.login(phone.text.toString(), code.text.toString())
+    }
 
-    val canSend = phone.length == 11 && left == 0 && !st.loading
-    val canLogin = phone.length == 11 && code.length >= 4 && !st.loading
-
-    Screen {
-        Spacer(Modifier.height(36.dp))
-
-        // 品牌区：绿色方章 + 名称，比纯文字更有记忆点
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .width(58.dp)
-                    .height(58.dp)
-                    .clip(RoundedCornerShape(D.rIn))
-                    .background(D.accent),
-                contentAlignment = Alignment.Center
-            ) {
-                VIcon(R.drawable.ic_v_lock, 28, D.onAccent)
-            }
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(
-                    "轻驭",
-                    style = T.h1.copy(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
-                    color = D.ink
-                )
-                Spacer(Modifier.height(4.dp))
-                Text("直连零跑官方云 · 单机版", style = T.cap, color = D.ink3)
-            }
-        }
-
-        Spacer(Modifier.height(34.dp))
-
-        // 输入卡：两行共用一张，中间细分隔线
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .shadow(
-                    12.dp,
-                    RoundedCornerShape(D.r),
-                    clip = false,
-                    ambientColor = D.shadowSoft,
-                    spotColor = D.shadowSpot
-                )
-                .clip(RoundedCornerShape(D.r))
-                .background(D.card)
-        ) {
-            AuthRow(
-                icon = R.drawable.ic_v_phone,
-                value = phone,
-                placeholder = "请输入手机号",
-                keyboard = KeyboardType.Phone,
-                prefix = "+86"
-            ) { phone = it.filter { c -> c.isDigit() }.take(11) }
-
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 46.dp)
-                    .height(1.dp)
-                    .background(D.line.copy(alpha = 0.75f))
-            )
-
-            AuthRow(
-                icon = R.drawable.ic_v_msg,
-                value = code,
-                placeholder = "短信验证码",
-                keyboard = KeyboardType.Number,
-                trailing = {
-                    Text(
-                        text = if (left > 0) "${left}s" else "获取验证码",
-                        style = T.capM,
-                        color = if (canSend || left > 0) D.accent else D.ink3,
-                        // 点了就要有回应：正在倒计时、号码没填够，都说一句
-                        modifier = Modifier.pressable {
-                            when {
-                                left > 0 -> vm.note("$left 秒后可以重发")
-                                st.loading -> vm.note("正在连云端，稍等一下")
-                                phone.length != 11 -> vm.note("手机号还没填够 11 位")
-                                else -> {
-                                    left = 60
-                                    vm.sendSms(phone)
-                                }
-                            }
-                        }
-                    )
-                }
-            ) { code = it.filter { c -> c.isDigit() }.take(6) }
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        Btn(
-            text = if (st.loading) "正在连接零跑云端…" else "登录并同步车辆",
-            enabled = canLogin
-        ) { vm.login(phone, code) }
-        // 按钮灰着也能点：点下去说清差什么，不留「点了没反应」
-        if (!canLogin) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(D.r))
-                    .pressable {
-                        when {
-                            st.loading -> vm.note("正在连云端，稍等一下")
-                            phone.length != 11 -> vm.note("先把手机号填成 11 位")
-                            code.length < 4 -> vm.note("验证码还没填")
-                            else -> vm.note("还不能登录，检查一下手机号和验证码")
-                        }
+    Box(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth()) {
+            VehiclePanel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("轻驭", style = T.h1.copy(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold), color = D.onStage)
+                        Spacer(Modifier.height(4.dp))
+                        Text("LEAPLITE", style = T.capM.copy(letterSpacing = 2.sp), color = D.onStage2)
                     }
-                    .padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.Center
+                    CarIllustration(Modifier.fillMaxWidth(0.58f))
+                }
+            }
+            Gap(28)
+            Text("手机号登录", style = T.pageTitle, color = D.ink)
+            Gap(8)
+            Text("使用零跑中国区账号同步车辆", style = T.body, color = D.ink2)
+            Gap(20)
+            AuthField(
+                phone, "手机号", "11 位手机号", R.drawable.ic_v_phone, length = 11,
+                keyboard = KeyboardType.Phone, ime = ImeAction.Next,
+                onIme = { codeFocus.requestFocus() }
+            )
+            Gap(12)
+            AuthField(
+                code, "验证码", "短信验证码", R.drawable.ic_v_msg, length = 6,
+                keyboard = KeyboardType.Number, ime = ImeAction.Done,
+                modifier = Modifier.focusRequester(codeFocus), onIme = ::login
             ) {
-                Text("点这里看还差什么", style = T.cap, color = D.ink3)
+                Text(
+                    if (seconds > 0) "${seconds} 秒后重发" else "获取验证码",
+                    style = T.btn, color = if (canSend) D.accent else D.ink3,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                        .background(if (canSend) D.accentSoft else D.trackBg)
+                        .pressable(enabled = canSend) {
+                            if (SystemClock.elapsedRealtime() >= retryAt) {
+                                retryAt = SystemClock.elapsedRealtime() + 60_000L
+                                vm.sendSms(phone.text.toString())
+                                codeFocus.requestFocus()
+                            }
+                        }.padding(horizontal = 10.dp, vertical = 12.dp)
+                )
             }
-        }
-
-        Spacer(Modifier.height(22.dp))
-
-        // 提示改成浅绿底，弱化但不打扰
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(D.r))
-                .background(D.accentSoft)
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
+            Gap(8)
+            Text(
+                when {
+                    phone.text.isNotEmpty() && !phoneReady -> "请填写完整的 11 位手机号"
+                    code.text.isNotEmpty() && code.text.length < 4 -> "请输入 4 至 6 位验证码"
+                    else -> "请等待短信送达，频繁获取可能需要等 15 分钟。"
+                },
+                style = T.cap, color = D.ink3
+            )
+            Gap(20)
+            Btn(
+                if (st.loading) "正在连接…" else "登录并同步车辆",
+                modifier = Modifier.heightIn(min = 52.dp), enabled = canLogin, primary = true, onClick = ::login
+            )
+            Gap(24)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                VIcon(R.drawable.ic_v_shield, 16, D.accent)
-                Spacer(Modifier.width(8.dp))
-                Text("登录前先看两条", style = T.capM, color = D.accent)
+                VIcon(R.drawable.ic_v_shield, 18, D.warn)
+                Spacer(Modifier.width(7.dp))
+                Text("建议使用共享账号", style = T.bodyM, color = D.ink)
             }
-            Spacer(Modifier.height(10.dp))
+            Gap(8)
             Text(
-                "1. 国内云为单会话：在此登录会顶掉官方 App 并使蓝牙钥匙失效，建议在官方 App 共享副账号给轻驭登录。",
-                style = T.cap,
-                color = D.ink2
+                "同一账号只能在一处登录。在轻驭登录会让官方 App 退出，蓝牙钥匙也会失效。请先在官方 App 将车辆共享给另一个账号，再用该账号登录轻驭。",
+                style = T.cap.copy(lineHeight = 20.sp), color = D.ink2
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "2. 验证码发一次就等，连续点会触发冷却，大概 15 分钟。",
-                style = T.cap,
-                color = D.ink2
-            )
+            Gap(28)
+            Text("非官方应用 · 账号与密钥仅存本机", style = T.cap, color = D.ink3,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
-
-        Spacer(Modifier.height(28.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Text(
-                "不采集任何数据 · 账号与密钥只存本机",
-                style = T.micro,
-                color = D.ink3,
-                textAlign = TextAlign.Center
-            )
-        }
-        Spacer(Modifier.height(12.dp))
     }
+}
+
+@Composable
+private fun AuthField(
+    state: TextFieldState,
+    label: String,
+    placeholder: String,
+    icon: Int,
+    length: Int,
+    keyboard: KeyboardType,
+    ime: ImeAction,
+    onIme: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    val digits = remember(length) {
+        InputTransformation {
+            val raw = asCharSequence().toString()
+            val filtered = raw.filter { it in '0'..'9' }.take(length)
+            if (filtered != raw) replace(0, this.length, filtered)
+        }
+    }
+    BasicTextField(
+        state = state,
+        inputTransformation = digits,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = label },
+        textStyle = T.bodyM.copy(color = D.ink, fontSize = 16.sp, letterSpacing = 0.5.sp),
+        cursorBrush = SolidColor(D.accent),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ime),
+        onKeyboardAction = { onIme() },
+        decorator = { inner ->
+            Row(
+                Modifier.clip(shape).background(D.card).border(1.dp, if (focused) D.accent else D.line, shape)
+                    .heightIn(min = 60.dp).padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                VIcon(icon, 19, if (focused) D.accent else D.ink3)
+                Spacer(Modifier.width(10.dp))
+                if (keyboard == KeyboardType.Phone) {
+                    Text("+86", style = T.bodyM, color = D.ink)
+                    Spacer(Modifier.padding(horizontal = 10.dp).width(1.dp).height(16.dp).background(D.line))
+                }
+                Box(Modifier.weight(1f)) {
+                    if (state.text.isEmpty()) Text(placeholder, style = T.body, color = D.ink3)
+                    inner()
+                }
+                if (trailing != null) {
+                    Spacer(Modifier.width(4.dp))
+                    trailing()
+                }
+            }
+        }
+    )
 }

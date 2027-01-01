@@ -15,7 +15,7 @@ data class CarState(
     val windowsOpen: Int = 0,
     val trunkOpen: Boolean = false,
     val sunshade: Int? = null,
-    val tires: List<Double> = emptyList(),
+    val tires: List<Double?> = emptyList(),
     val tireAlarm: Boolean = false,
     val chargeConn: Int? = null,
     val charging: Boolean = false,
@@ -71,7 +71,34 @@ data class CarState(
             else -> "—"
         }
 
+    // 车窗信号只代表是否开启；没有四扇窗的完整回报时不能断言全部已关。
+    val windowCount: Int?
+        get() = windowsOpen.takeIf { WINDOW_KEYS.all(raw::containsKey) }
+
+    val windowsClosed: Boolean?
+        get() = if (windowsOpen > 0) false else windowCount?.let { it == 0 }
+
+    val doorsClosed: Boolean?
+        get() = when {
+            doorsOpen -> false
+            DOOR_KEYS.all(raw::containsKey) -> true
+            else -> null
+        }
+
+    val trunkClosed: Boolean?
+        get() = if ("1281" in raw || trunkOpen) !trunkOpen else null
+
+    /** 离车提醒按原阈值判断。缺少任一轮读数时，不能给出全部正常的结论。 */
+    val tiresOkForReminder: Boolean?
+        get() = when {
+            tireAlarm || tires.any { it != null && it in 0.1..1.99 } -> false
+            tires.count { it != null } == 4 -> true
+            else -> null
+        }
+
     companion object {
+        private val DOOR_KEYS = listOf("1277", "1278", "1279", "1280")
+        private val WINDOW_KEYS = listOf("1693", "1694", "1695", "1696")
         fun parse(o: JSONObject, preferDynamic: Boolean = false): CarState {
             val data = o.optJSONObject("data") ?: return CarState()
             val sm = data.optJSONObject("signalMap") ?: JSONObject()
@@ -94,10 +121,13 @@ data class CarState(
                 if (chargeVolt == null || chargeAmp == null) null
                 else chargeVolt * kotlin.math.abs(chargeAmp) / 1000.0
             val moving = (v("1319") ?: 0.0) > 0.0
-            val winStates = listOf("1693", "1694", "1695", "1696").map { (v(it) ?: 0.0) != 0.0 }
-            val tires = listOf("2646", "2653", "2660", "2667").mapNotNull { v(it)?.div(100.0) }
+            val windowsOpen = WINDOW_KEYS.count { b(it) }
+            // 固定左前、右前、左后、右后四个位置，缺少读数时保留空位。
+            val tires = listOf("2646", "2653", "2660", "2667").map { key ->
+                v(key)?.takeIf { it > 0.0 }?.div(100.0)
+            }
             val alarms = listOf("2641", "2648", "2655", "2662").any { (v(it) ?: 0.0) != 0.0 }
-            val doors = listOf("1277", "1278", "1279", "1280").any { (v(it) ?: 0.0) != 0.0 }
+            val doors = DOOR_KEYS.any { b(it) }
 
             return CarState(
                 collectTime = data.optLong("collectTime"),
@@ -109,7 +139,7 @@ data class CarState(
                 gear = i("1010"),
                 locked = v("1298")?.let { it != 0.0 },
                 doorsOpen = doors,
-                windowsOpen = winStates.count { it },
+                windowsOpen = windowsOpen,
                 trunkOpen = b("1281"),
                 sunshade = i("1724"),
                 tires = tires,

@@ -1,7 +1,6 @@
 package cn.imartin.leaplite.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,22 +40,33 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
+enum class HistoryTab(val title: String, val label: String) {
+    Charges("充电记录", "充电"),
+    Days("每日耗电", "耗电"),
+    Months("月度账本", "月度"),
+    Ops("操作流水", "操作"),
+    Scenes("场景触发", "场景")
+}
+
 /**
  * 记录总页：充电、每日耗电、月度账本、操作流水、场景触发全在这一页，
- * 顶部用可横滚的标签切换，六类以内都放得下，不用再开第二个页面。
+ * 列表入口传入所属类别，仍可在页内切换。
  * 各列表的上限只在这里放宽，原页面仍保留最近几条的紧凑口径。
  */
 @Composable
-fun HistoryAllScreen(st: Ui, vm: MainViewModel) {
+fun HistoryAllScreen(st: Ui, vm: MainViewModel, initial: HistoryTab) {
     val ctx = LocalContext.current
     val vin = vm.repo.vin()
-    var tab by remember { mutableStateOf(0) }
+    var tab by rememberSaveable(initial) { mutableStateOf(initial) }
     var selectedCharge by remember { mutableStateOf<ChargeSession?>(null) }
     var selectedDay by remember { mutableStateOf<ConsumptionDay?>(null) }
     var selectedMonth by remember { mutableStateOf<String?>(null) }
 
     // 切到操作流水时重读一次，别拿上次会话的列表冒充这次
-    LaunchedEffect(tab) { if (tab == 3) vm.reloadOps() }
+    LaunchedEffect(tab) {
+        if (tab == HistoryTab.Ops) vm.reloadOps()
+        if (tab == HistoryTab.Scenes) vm.reloadSceneLogs()
+    }
 
     val charges by produceState<List<ChargeSession>>(emptyList(), vin) {
         value = withContext(Dispatchers.IO) { Ledger.sessions(ctx, vin, 200, 0.0) }
@@ -71,32 +81,25 @@ fun HistoryAllScreen(st: Ui, vm: MainViewModel) {
     Screen {
         VCard(pad = 12) {
             CardHead(
-                "全部记录",
+                tab.title,
                 when (tab) {
-                    0 -> "${charges.size} 次充电"
-                    1 -> "${days.size} 天耗电"
-                    2 -> "${months.size} 个月"
-                    3 -> "${st.ops.size} 条操作"
-                    else -> "${st.sceneLogs.size} 条触发"
+                    HistoryTab.Charges -> "${charges.size} 次充电"
+                    HistoryTab.Days -> "${days.size} 天耗电"
+                    HistoryTab.Months -> "${months.size} 个月"
+                    HistoryTab.Ops -> "${st.ops.size} 条操作"
+                    HistoryTab.Scenes -> "${st.sceneLogs.size} 条触发"
                 },
                 icon = R.drawable.ic_v_clock
             )
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                HISTORY_TABS.forEachIndexed { i, name ->
-                    Chip(name, tab == i) { tab = i }
-                }
-            }
+            Seg(HistoryTab.entries.map { it.label }, tab.ordinal) { tab = HistoryTab.entries[it] }
             Spacer(Modifier.height(8.dp))
             Text(
                 when (tab) {
-                    0 -> "本机快照合并出来的每次充电，最多 200 次；点一条看分段详情与花费。"
-                    1 -> "按日末电量差加回充电量估算，最多 365 天；点一天看当天里程、充电段与行程。"
-                    2 -> "只列真正留下过快照的月份，最多 60 个月；点一个月看当月每日明细。"
-                    3 -> "车控、刷新、改设置、登录都会留一条，最多 200 条；点一条展开类别与原因。"
-                    else -> "车开进圈内并停稳后留一条，本机全量；失败的会标黄。"
+                    HistoryTab.Charges -> "本机快照合并出来的每次充电，最多 200 次；点一条看分段详情与花费。"
+                    HistoryTab.Days -> "按日末电量差加回充电量估算，最多 365 天；点一天看当天里程、充电段与行程。"
+                    HistoryTab.Months -> "只列真正留下过快照的月份，最多 60 个月；点一个月看当月每日明细。"
+                    HistoryTab.Ops -> "车控、刷新、改设置、登录都会留一条，最多 200 条；点一条展开类别与原因。"
+                    HistoryTab.Scenes -> "车开进圈内并停稳后留一条，本机全量；失败的会标黄。"
                 },
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp, lineHeight = 15.sp),
                 color = D.ink3
@@ -104,7 +107,7 @@ fun HistoryAllScreen(st: Ui, vm: MainViewModel) {
         }
         Gap(8)
 
-        if (tab == 0) {
+        if (tab == HistoryTab.Charges) {
             VCard(pad = 12) {
                 if (charges.isEmpty()) {
                     Text(
@@ -158,7 +161,7 @@ fun HistoryAllScreen(st: Ui, vm: MainViewModel) {
                     }
                 }
             }
-        } else if (tab == 1) {
+        } else if (tab == HistoryTab.Days) {
             VCard(pad = 12) {
                 if (days.isEmpty()) {
                     Text(
@@ -216,7 +219,7 @@ fun HistoryAllScreen(st: Ui, vm: MainViewModel) {
                     }
                 }
             }
-        } else if (tab == 2) {
+        } else if (tab == HistoryTab.Months) {
             VCard(pad = 12) {
                 if (months.isEmpty()) {
                     Text(
@@ -264,7 +267,7 @@ fun HistoryAllScreen(st: Ui, vm: MainViewModel) {
                     }
                 }
             }
-        } else if (tab == 3) {
+        } else if (tab == HistoryTab.Ops) {
             OpsFilterList(st, vm)
         } else {
             VCard(pad = 12) {
@@ -340,6 +343,3 @@ fun SeeAllRow(text: String, onClick: () -> Unit) {
         Text("›", style = T.capM.copy(fontSize = 15.sp), color = D.accent)
     }
 }
-
-/** 记录总页的标签顺序，与 HistoryAllScreen 里的 when 分支一一对应。 */
-private val HISTORY_TABS = listOf("充电记录", "每日耗电", "月度账本", "操作流水", "场景触发")

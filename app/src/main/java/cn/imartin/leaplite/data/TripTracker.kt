@@ -2,6 +2,7 @@ package cn.imartin.leaplite.data
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import androidx.core.content.edit
 import org.json.JSONObject
 
 /** 一趟识别完成的行程：起止时间、里程（表显差与轨迹长度取大者）、SOC 变化与轨迹点。 */
@@ -142,10 +143,10 @@ object TripTracker {
                 Ledger.saveTrip(ctx, vin, rec)
                 saved = rec
             }
-            sp.edit().remove(activeKey(vin)).apply()
+            sp.edit { remove(activeKey(vin)) }
             return saved
         } else {
-            sp.edit().putString(activeKey(vin), cur.toJson().toString()).apply()
+            sp.edit { putString(activeKey(vin), cur.toJson().toString()) }
             return null
         }
     }

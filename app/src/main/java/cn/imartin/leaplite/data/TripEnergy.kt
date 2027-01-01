@@ -1,6 +1,7 @@
 package cn.imartin.leaplite.data
 
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -67,9 +68,9 @@ object TripEnergyStore {
                 val v = m.opt(ks)
                 if (v != null) next.put(ks, v)
             }
-            sp(ctx).edit().putString(mapKey(vin), next.toString()).apply()
+            sp(ctx).edit { putString(mapKey(vin), next.toString()) }
         } else {
-            sp(ctx).edit().putString(mapKey(vin), m.toString()).apply()
+            sp(ctx).edit { putString(mapKey(vin), m.toString()) }
         }
     }
 
@@ -121,7 +122,7 @@ object TripEnergyStore {
             if (ecPrev != null) put("ecPrev", ecPrev.toJson())
             if (ecCur != null) put("ecCur", ecCur.toJson())
         }
-        sp(ctx).edit().putString(undoKey(vin), backup.toString()).apply()
+        sp(ctx).edit { putString(undoKey(vin), backup.toString()) }
 
         var pts = prev.pts + cur.pts
         if (pts.size > 600) {
@@ -169,7 +170,7 @@ object TripEnergyStore {
             removeEc(ctx, vin, cur.startTs)
             TripEc.fromJson(o.optJSONObject("ecPrev"))?.let { putEc(ctx, vin, prev.startTs, it) }
             TripEc.fromJson(o.optJSONObject("ecCur"))?.let { putEc(ctx, vin, cur.startTs, it) }
-            sp(ctx).edit().remove(undoKey(vin)).apply()
+            sp(ctx).edit { remove(undoKey(vin)) }
             true
         }.getOrDefault(false)
     }

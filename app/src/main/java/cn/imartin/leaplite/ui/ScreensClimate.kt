@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,19 +30,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.R
-import cn.imartin.leaplite.data.CarState
 import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * 空调页（V7 B 改法）：标题栏不再放开关，温度环本身就是开关。
- * 轻点圆环 = 开 / 关；环左右两侧的 − + 只改温度，不下发。
- */
 @Composable
-fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
+fun ClimateScreen(st: Ui, vm: MainViewModel) {
+    val s = st.state
     val on = s?.acOn == true
     val startTemp = (s?.acTemp ?: 24.0).toInt().coerceIn(16, 32)
     var temp by remember(s?.acTemp) { mutableStateOf(startTemp) }
@@ -73,41 +70,35 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
     }
 
     Screen {
-        // 头部：图标 + 标题/车内温度（统一走 PageHead，自带 8dp 底距）
         PageHead(
             "空调",
-            sub = if (on) "运行中 · 车内 ${n1(s?.inTemp)}°" else "已关闭 · 车内 ${n1(s?.inTemp)}°",
-            icon = R.drawable.ic_v_wind,
-            iconTint = if (on) D.accent else D.ink3,
+            sub = if (s == null) "暂无车况" else "${s.climateText} · 车内 ${n1(s.inTemp)}°",
             note = { StaleLine(st.updatedAt) }
         )
 
-        // 温度主卡：圆环负责开关，两侧步进负责调温；风量在下方专门控制，避免重复指标
+        // 调温和开关分开，关闭前取消待发的调温指令。
         VCard(pad = 12) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                RoundStep("−", enabled = temp > 16, size = 40) {
+                RoundStep("−", enabled = temp > 16, size = 48) {
                     if (temp > 16) { temp -= 1; live() }
                 }
                 Spacer(Modifier.width(12.dp))
                 RingGauge(
                     ratio = (temp - 16) / 16f,
-                    size = 96,
-                    stroke = 8,
+                    size = 100,
+                    stroke = 7,
                     color = if (on) D.accent else D.ink3.copy(alpha = 0.45f),
-                    track = D.line,
-                    modifier = Modifier.pressable {
-                        if (on) vm.acOff() else apply()
-                    }
+                    track = D.line
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 "$temp",
-                                style = T.display.copy(fontSize = 27.sp, lineHeight = 31.sp, letterSpacing = (-1.4).sp),
+                                style = T.ringNum,
                                 color = if (on) D.ink else D.ink3
                             )
                             Text(
@@ -118,15 +109,39 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
                             )
                         }
                         Text(
-                            if (on) "运行中" else "已关闭",
+                            s.climateText,
                             style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                             color = if (on) D.accent else D.ink3
                         )
                     }
                 }
                 Spacer(Modifier.width(12.dp))
-                RoundStep("+", enabled = temp < 32, size = 40) {
+                RoundStep("+", enabled = temp < 32, size = 48) {
                     if (temp < 32) { temp += 1; live() }
+                }
+            }
+            Gap(9)
+            Seg(listOf("制冷", "制热", "换气", "自动"), mode) { mode = it; live() }
+            Gap(8)
+            Btn(if (on) "关闭空调" else "开启空调", primary = true, enabled = !st.busy) {
+                debounce?.cancel()
+                if (on) vm.acOff() else apply()
+            }
+        }
+        Gap(8)
+        VCard() {
+            CardHead("风量", "$fan 档")
+            Seg(listOf("1", "2", "3", "4", "5", "6", "7"), fan - 1) {
+                fan = it + 1
+                live()
+            }
+            Gap(8)
+            Seg(listOf("外循环", "内循环"), if (recirc) 1 else 0) { recirc = it == 1; live() }
+            if (on) {
+                Gap(8)
+                Btn("应用当前设置", enabled = !st.busy) {
+                    debounce?.cancel()
+                    apply()
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -135,40 +150,11 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             MiniStats(
                 listOf(
                     MiniSpec(R.drawable.ic_v_temp, n1(s?.inTemp), "°", "车内温度"),
-                    MiniSpec(R.drawable.ic_v_temp, if (on) n0(s?.acTemp) else "$startTemp", "°", "主驾设定"),
+                    MiniSpec(R.drawable.ic_v_temp, if (on) n0(s.acTemp) else "$startTemp", "°", "主驾设定"),
                     MiniSpec(R.drawable.ic_v_temp, n0(s?.acTempPass?.takeIf { it in 16.0..32.0 } ?: (s?.acTemp ?: startTemp.toDouble())), "°", "副驾设定")
                 ),
                 tint = D.accent
             )
-        }
-        Gap(8)
-
-        // 模式 + 风量
-        VCard(pad = 12) {
-            CardHead("出风与风量", if (on) modeName(mode) else "空调关闭")
-            Seg(listOf("制冷", "制热", "换气", "自动"), mode) { mode = it; live() }
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundStep("−", enabled = fan > 1, size = 42) { if (fan > 1) { fan -= 1; live() } }
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("$fan", style = T.num.copy(fontSize = 21.sp), color = if (on) D.ink else D.ink3)
-                        Text(
-                            " / 7 档",
-                            style = T.cap.copy(fontSize = 12.sp),
-                            color = D.ink3,
-                            modifier = Modifier.padding(bottom = 2.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    FanBars(if (on) fan else 0, total = 7, modifier = Modifier.fillMaxWidth())
-                }
-                RoundStep("+", enabled = fan < 7, size = 42) { if (fan < 7) { fan += 1; live() } }
-            }
-            Spacer(Modifier.height(14.dp))
-            Seg(listOf("外循环", "内循环"), if (recirc) 1 else 0) { recirc = it == 1; live() }
-            Spacer(Modifier.height(12.dp))
-            Btn(if (on) "按当前设置下发" else "开启并下发") { apply() }
         }
         Gap(8)
 
@@ -244,7 +230,7 @@ fun ClimateScreen(st: Ui, s: CarState?, vm: MainViewModel) {
 
         // 备车方案属于低频配置，放在页尾，不挡每天的调温与舒适开关
         Section("备车方案")
-        PreparePresetSection(s, vm)
+        PreparePresetSection(st, vm)
 
         Gap(6)
     }
@@ -261,18 +247,18 @@ private fun SceneGridButton(
 ) {
     Column(
         modifier
-            .height(64.dp)
+            .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(D.accentSoft)
             .then(if (active) Modifier.border(1.dp, D.accent.copy(alpha = 0.34f), RoundedCornerShape(12.dp)) else Modifier)
             .pressable { onClick() }
-            .padding(vertical = 7.dp),
+            .padding(vertical = 5.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             Modifier
-                .size(28.dp)
+                .size(24.dp)
                 .clip(CircleShape)
                 .background(D.accent.copy(alpha = if (active) 0.16f else 0.08f)),
             contentAlignment = Alignment.Center
@@ -304,7 +290,7 @@ private fun SeatClimateCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(D.bg)
-            .padding(11.dp)
+            .padding(9.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             VIcon(R.drawable.ic_v_seat, 15, D.accent)
@@ -316,9 +302,9 @@ private fun SeatClimateCard(
                 modifier = Modifier.weight(1f)
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(7.dp))
         SeatLevelRow("加热", heat, onHeat)
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(6.dp))
         SeatLevelRow("通风", vent, onVent)
     }
 }
@@ -360,22 +346,6 @@ private fun ClimateToggleCell(
             modifier = Modifier.weight(1f)
         )
         CarToggle(title, checked) { onChange(it) }
-    }
-}
-
-/** 风量分段条：随卡片宽度伸缩，避免固定宽度在窄屏上拥挤。 */
-@Composable
-private fun FanBars(level: Int, total: Int, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(total) { i ->
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(if (i < level) D.accent else D.line)
-            )
-        }
     }
 }
 
@@ -428,13 +398,6 @@ private fun LevelSeg(
             }
         }
     }
-}
-
-private fun modeName(i: Int): String = when (i) {
-    0 -> "制冷"
-    1 -> "制热"
-    2 -> "换气"
-    else -> "自动"
 }
 
 private fun modeOf(i: Int): String = when (i) {

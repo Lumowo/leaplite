@@ -33,8 +33,8 @@ android {
         applicationId = "cn.imartin.leaplite"
         minSdk = 26
         targetSdk = 35
-        versionCode = 82
-        versionName = "2.1.0"
+        versionCode = 83
+        versionName = "2.2.0"
         buildConfigField("String", "BUILD_TIME", "\"$buildStamp\"")
     }
 
@@ -99,7 +99,6 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
-    // ---- 视觉层：图表（趋势平滑曲线）----
-    // 骨架微光沿用 ScreensHome 里自写的静态占位条，不引入 shimmer 库；
-    // 脉冲动画已按"朴素"要求撤掉，Lottie 也不再需要。
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

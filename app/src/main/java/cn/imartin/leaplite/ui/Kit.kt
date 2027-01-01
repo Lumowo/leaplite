@@ -18,30 +18,38 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -62,16 +70,14 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -110,7 +116,7 @@ fun agoText(ms: Long): String = when {
 }
 
 /**
- * 页面骨架：整页滚动 + 末尾留出悬浮胶囊的高度。
+ * 页面骨架：可滚动内容居中，宽屏限制行宽，导航栏由外层负责。
  *
  * 传了 onRefresh 的页面支持下拉刷新，动效参照常见信息流：跟手阻尼下拉，
  * 拉到阈值时进度环合拢并给一次轻震动，松手吸附在顶部转圈，读完回弹收起，全程不出现文字。
@@ -202,24 +208,19 @@ fun Screen(
             }
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
+                .widthIn(max = 640.dp)
                 .fillMaxSize()
                 .nestedScroll(conn)
                 .verticalScroll(scroll)
                 .graphicsLayer { translationY = offset.value }
-                .padding(horizontal = 12.dp)
-                .padding(top = 8.dp)
+                .padding(horizontal = 16.dp)
+                .padding(top = 12.dp)
         ) {
             content()
-            // 内容一路铺到屏幕最底：只在滚动末尾留出悬浮胶囊的高度，最后一行不会被压住
-            Spacer(
-                Modifier
-                    .fillMaxWidth()
-                    .height(80.dp)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-            )
+            Spacer(Modifier.height(20.dp))
         }
 
         when {
@@ -315,10 +316,7 @@ fun Gap(h: Int = 12) {
     Spacer(Modifier.height(snapped.dp))
 }
 
-/**
- * 单行自适应文字：给的宽度放不下就逐级缩字号，不换行、不截断。
- * 用在"一行里字很多"的地方——设置行标题、四格指标标签、快捷块文字、卡片标题。
- */
+/** 交由 Compose 在布局阶段缩放文字，保持父容器可以按内容测量高度。 */
 @Composable
 fun FitText(
     text: String,
@@ -329,38 +327,18 @@ fun FitText(
     maxLines: Int = 1,
     align: TextAlign = TextAlign.Start
 ) {
-    val measurer = rememberTextMeasurer()
-    BoxWithConstraints(modifier) {
-        val maxW = constraints.maxWidth
-        val start = if (style.fontSize.isUnspecified) 13f else style.fontSize.value
-        val fitted = remember(text, maxW, start, minSize, maxLines) {
-            if (maxW <= 0) start
-            else {
-                var s = start
-                while (s > minSize) {
-                    val one = measurer.measure(
-                        AnnotatedString(text),
-                        style.copy(fontSize = s.sp),
-                        maxLines = maxLines,
-                        softWrap = false
-                    )
-                    if (one.size.width <= maxW) return@remember s
-                    s -= 0.5f
-                }
-                minSize
-            }
-        }
-        Text(
-            text,
-            style = style.copy(fontSize = fitted.sp),
-            color = color,
-            maxLines = maxLines,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = align,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
+    val maxSize = if (style.fontSize.isUnspecified) 13f else style.fontSize.value
+    BasicText(
+        text = text,
+        style = style.copy(color = color, textAlign = align),
+        modifier = modifier,
+        maxLines = maxLines,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = if (minSize < maxSize) TextAutoSize.StepBased(
+            minFontSize = minSize.sp, maxFontSize = maxSize.sp, stepSize = 0.5.sp
+        ) else null
+    )
 }
 
 /**
@@ -374,7 +352,7 @@ fun Modifier.pressable(dim: Boolean = true, enabled: Boolean = true, onClick: ()
     // 按下反馈要看得见：缩一点；需要时再压暗（实心/带边按钮只缩，压暗会显脏、像失真）
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.955f else 1f,
-        animationSpec = tween(110),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
         label = "press"
     )
     val dimAlpha by animateFloatAsState(
@@ -415,7 +393,7 @@ fun CarToggle(
     onSet: (Boolean) -> Unit
 ) {
     var pending by remember(key) { mutableStateOf<Boolean?>(null) }
-    var at by remember(key) { mutableStateOf(0L) }
+    var at by remember(key) { mutableLongStateOf(0L) }
 
     LaunchedEffect(key, checked) {
         if (pending != null && checked == pending) pending = null
@@ -456,7 +434,7 @@ fun PillToggle(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) ->
             .height(28.dp)
             .clip(CircleShape)
             .background(track)
-            .pressable(enabled) { onChange(!checked) }
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = 3.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -474,7 +452,7 @@ fun PillToggle(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) ->
 fun Seg(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
         Modifier
-            .fillMaxWidth()
+            .fillMaxWidth().selectableGroup()
             .clip(RoundedCornerShape(12.dp))
             .background(D.bg)
             .padding(4.dp)
@@ -500,8 +478,8 @@ fun Seg(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
                     )
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (on) D.card else Color.Transparent)
-                    .pressable { onSelect(i) }
-                    .padding(vertical = 8.dp),
+                    .selectable(on, role = Role.Tab) { onSelect(i) }
+                    .padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -515,30 +493,39 @@ fun Seg(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/**
- * 全站唯一的动作按钮：34dp 高、10dp 圆角、浅绿底（D.accentSoft）+ 墨绿字（D.accent）。
- * 原来 Btn / SoftAction 分「实心 accent / 白底细边」两级，已统一成这一种外观，
- * fill = false 时按钮不撑满整行（并排使用时由调用方给 weight 或宽度）。
- */
+/** 主操作使用实色；同一组中其余动作使用浅底。 */
 @Composable
-fun Btn(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, fill: Boolean = true, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+fun Btn(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    fill: Boolean = true,
+    primary: Boolean = false,
+    onClick: () -> Unit
+) {
+    val background = when {
+        !enabled && primary -> D.line
+        !enabled -> D.trackBg
+        primary -> D.accent
+        else -> D.accentSoft
+    }
+    val foreground = when {
+        !enabled && primary -> D.ink2
+        !enabled -> D.ink3
+        primary -> D.onAccent
+        else -> D.accent
+    }
     Box(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
-            .height(34.dp)
-            .clip(shape)
-            .background(if (enabled) D.accentSoft else D.bg)
-            .pressable(enabled = enabled) { onClick() }
-            .padding(horizontal = 10.dp),
+            .heightIn(min = if (primary) 48.dp else 42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(background)
+            .pressable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text,
-            style = T.btn,
-            color = if (enabled) D.accent else D.ink3,
-            maxLines = 1
-        )
+        Text(text, style = if (primary) T.bodyM else T.btn, color = foreground, textAlign = TextAlign.Center)
     }
 }
 
@@ -638,10 +625,35 @@ fun EmptyState(
     }
 }
 
-/**
- * 轻量确认弹窗：标题 + 说明 + 取消 / 确认两个按钮。
- * 用在发出去就可能收不回来的指令前（电池预热这类），先讲清楚代价再让用户点。
- */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ActionSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+        ),
+        containerColor = D.card,
+        contentColor = D.ink,
+        shape = RoundedCornerShape(topStart = D.rSheet, topEnd = D.rSheet),
+        dragHandle = {
+            Spacer(Modifier.padding(vertical = 12.dp).size(38.dp, 5.dp).background(D.line, CircleShape))
+        }
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            Text(title, style = T.h2, color = D.ink)
+            Gap(14)
+            content()
+            Gap(20)
+        }
+    }
+}
+
 @Composable
 fun ConfirmDialog(
     title: String,
@@ -651,26 +663,12 @@ fun ConfirmDialog(
     onOk: () -> Unit,
     onCancel: () -> Unit
 ) {
-    val shape = RoundedCornerShape(D.rSheet)
-    Dialog(onDismissRequest = onCancel) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .shadow(24.dp, shape, clip = false, ambientColor = D.shadowSoft, spotColor = D.shadowSpot)
-                .clip(shape)
-                .background(D.card)
-                .border(1.dp, D.line, shape)
-                .padding(20.dp)
-        ) {
-            Text(title, style = T.h2, color = D.ink)
-            Spacer(Modifier.height(8.dp))
-            Text(body, style = T.body, color = D.ink2)
-            Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) { Btn(cancelText) { onCancel() } }
-                Box(Modifier.weight(1f)) { Btn(okText) { onOk() } }
-            }
-        }
+    ActionSheet(title, onCancel) {
+        Text(body, style = T.body, color = D.ink2)
+        Gap(18)
+        Btn(okText, primary = true, onClick = onOk)
+        Gap(8)
+        Btn(cancelText, onClick = onCancel)
     }
 }
 
@@ -688,7 +686,7 @@ internal fun MiniStep(text: String, enabled: Boolean, onClick: () -> Unit) {
             .size(34.dp)
             .clip(CircleShape)
             .background(if (enabled) D.accentSoft else D.bg)
-            .pressable(enabled) { onClick() },
+            .pressable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Text(text, style = T.capM.copy(fontSize = 15.sp), color = if (enabled) D.accent else D.ink3)

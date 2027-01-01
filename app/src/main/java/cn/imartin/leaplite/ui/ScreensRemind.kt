@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -95,10 +94,11 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
             Text("实时车况 · 驻车 ${st.awayDelaySec} 秒后判定", style = T.cap.copy(fontSize = 11.sp), color = D.ink3)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CheckCell("门锁", R.drawable.ic_v_lock, s?.locked == true, if (s?.locked == true) "已锁" else "未锁", Modifier.weight(1f))
-                CheckCell("车窗", R.drawable.ic_v_window, (s?.windowsOpen ?: 0) == 0, if ((s?.windowsOpen ?: 0) == 0) "已关" else "${s?.windowsOpen} 扇开", Modifier.weight(1f))
-                CheckCell("尾门", R.drawable.ic_v_trunk, s?.trunkOpen != true, if (s?.trunkOpen == true) "开着" else "已关", Modifier.weight(1f))
-                CheckCell("胎压", R.drawable.ic_v_tire, s?.tireAlarm != true, if (s?.tireAlarm == true) "报警" else "正常", Modifier.weight(1f))
+                CheckCell("门锁", R.drawable.ic_v_lock, s?.locked, "已锁", "未锁", Modifier.weight(1f))
+                CheckCell("车窗", R.drawable.ic_v_window, s?.windowsClosed, "已关",
+                    s?.windowCount?.let { "$it 扇开" } ?: "未关", Modifier.weight(1f))
+                CheckCell("尾门", R.drawable.ic_v_trunk, s?.trunkClosed, "已关", "开着", Modifier.weight(1f))
+                CheckCell("胎压", R.drawable.ic_v_tire, s?.tiresOkForReminder, "正常", "异常", Modifier.weight(1f))
             }
         }
         Gap(8)
@@ -293,17 +293,22 @@ fun RemindScreen(st: Ui, vm: MainViewModel) {
 }
 
 @Composable
-private fun CheckCell(label: String, icon: Int, ok: Boolean, value: String, modifier: Modifier = Modifier) {
+private fun CheckCell(label: String, icon: Int, ok: Boolean?, normal: String, alert: String, modifier: Modifier) {
+    val (value, color) = when (ok) {
+        true -> normal to D.accent
+        false -> alert to D.warn
+        null -> "未知" to D.ink3
+    }
     Column(
         modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(if (ok) D.accent.copy(alpha = 0.10f) else D.warn.copy(alpha = 0.14f))
+            .background(color.copy(alpha = 0.10f))
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        VIcon(icon, 16, if (ok) D.accent else D.warn)
+        VIcon(icon, 16, color)
         Spacer(Modifier.height(5.dp))
-        Text(value, style = T.capM.copy(fontSize = 11.sp), color = if (ok) D.accent else D.warn)
+        Text(value, style = T.capM, color = color)
         Spacer(Modifier.height(2.dp))
         Text(label, style = T.micro.copy(fontSize = 9.sp, letterSpacing = 0.sp), color = D.ink3)
     }
@@ -315,4 +320,3 @@ private fun RemindRow(title: String, sub: String, icon: Int, on: Boolean, onChan
         PillToggle(checked = on, onChange = onChange)
     }
 }
-

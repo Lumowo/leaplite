@@ -1,10 +1,7 @@
 package cn.imartin.leaplite
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,25 +9,19 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -38,109 +29,49 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import cn.imartin.leaplite.ui.AutomateScreen
-import cn.imartin.leaplite.ui.ClimateScreen
+import cn.imartin.leaplite.ui.AppNavigation
+import cn.imartin.leaplite.ui.Btn
+import cn.imartin.leaplite.ui.ConfirmDialog
 import cn.imartin.leaplite.ui.D
-import cn.imartin.leaplite.ui.DiagScreen
-import cn.imartin.leaplite.ui.DvrCorrectScreen
-import cn.imartin.leaplite.ui.EnergyScreen
-import cn.imartin.leaplite.ui.HomeScreen
-import cn.imartin.leaplite.ui.HistoryAllScreen
-import cn.imartin.leaplite.ui.LocationScreen
 import cn.imartin.leaplite.ui.LoginScreen
-import cn.imartin.leaplite.ui.MoreScreen
-import cn.imartin.leaplite.ui.OpsScreen
-import cn.imartin.leaplite.ui.RecordsScreen
-import cn.imartin.leaplite.ui.RemindScreen
-import cn.imartin.leaplite.ui.SafetyScreen
-import cn.imartin.leaplite.ui.AppSettingsScreen
-import cn.imartin.leaplite.ui.SettingsScreen
 import cn.imartin.leaplite.ui.T
+import cn.imartin.leaplite.ui.VIcon
 import cn.imartin.leaplite.ui.pressable
 import cn.imartin.leaplite.vm.MainViewModel
 import kotlinx.coroutines.delay
-import java.net.URLEncoder
 
-private val TABS = listOf(
-    Triple("car", "首页", R.drawable.ic_tab_car),
-    Triple("climate", "空调", R.drawable.ic_tab_climate),
-    Triple("energy", "能耗", R.drawable.ic_tab_energy),
-    Triple("records", "统计", R.drawable.ic_tab_records),
-    Triple("more", "我的", R.drawable.ic_tab_more)
-)
+private const val EXTRA_ROUTE = "route"
+private const val STATE_PENDING_ROUTE = "leaplite.pending_route"
 
-private val SUB_TITLES = mapOf(
-    "safety" to "安全",
-    "location" to "位置",
-    "remind" to "离车提醒",
-    "automate" to "自动化",
-    "diag" to "信号自检",
-    "dvr" to "录像矫正",
-    "history_all" to "全部记录",
-    "ops" to "操作记录",
-    "settings" to "账号与车控",
-    "app_settings" to "应用与数据"
-)
-
-fun openCarMap(context: Context, lat: Double, lon: Double, pref: String = "auto", poiName: String = "我的车"): Boolean {
-    val geoUri = Uri.parse("geo:0,0?q=$lat,$lon&z=17")
-    val geoIntent = Intent(Intent.ACTION_VIEW, geoUri)
-
-    fun tryAmap(): Boolean {
-        val name = URLEncoder.encode(poiName.ifBlank { "我的车" }, "UTF-8")
-        val amapUri = Uri.parse(
-            "androidamap://viewMap?sourceApplication=LeapLite&poiname=$name" +
-                "&lat=$lat&lon=$lon&dev=0"
-        )
-        val amapIntent = Intent(Intent.ACTION_VIEW, amapUri)
-        val canOpenAmap = amapIntent.resolveActivity(context.packageManager) != null
-        return canOpenAmap && runCatching { context.startActivity(amapIntent) }.isSuccess
-    }
-
-    // 用户指定系统地图选择：直接走纯坐标 geo 链接，不带中文标注避免编码乱码
-    if (pref == "geo") {
-        return runCatching { context.startActivity(geoIntent) }.isSuccess
-    }
-    if (pref == "amap" && tryAmap()) return true
-
-    // auto：系统默认地图是高德时走高德自己的标注协议
-    @Suppress("DEPRECATION")
-    val defaultPackage = context.packageManager
-        .resolveActivity(geoIntent, PackageManager.MATCH_DEFAULT_ONLY)
-        ?.activityInfo
-        ?.packageName
-
-    if (defaultPackage == "com.autonavi.minimap" && tryAmap()) {
-        return true
-    }
-
-    return runCatching { context.startActivity(geoIntent) }.isSuccess
-}
+internal fun restoreShortcutRoute(
+    hasSavedState: Boolean,
+    pendingRoute: String?,
+    routeFromIntent: () -> String?
+): String? = if (hasSavedState) pendingRoute else routeFromIntent()
 
 class MainActivity : ComponentActivity() {
     private val routeExtra = mutableStateOf<String?>(null)
@@ -160,16 +91,25 @@ class MainActivity : ComponentActivity() {
                 cn.imartin.leaplite.svc.IconSwitcher.apply(this, store.palette)
             }
         }
-        routeExtra.value = intent?.getStringExtra("route")
+        routeExtra.value = restoreShortcutRoute(
+            hasSavedState = savedInstanceState != null,
+            pendingRoute = savedInstanceState?.getString(STATE_PENDING_ROUTE)
+        ) { intent?.getStringExtra(EXTRA_ROUTE) }
         setContent {
-            Root(routeExtra.value)
+            Root(routeExtra.value) { routeExtra.value = null }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // 登录或解锁前保留未处理的入口；已处理的入口不能在重建时重放。
+        outState.putString(STATE_PENDING_ROUTE, routeExtra.value)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        routeExtra.value = intent.getStringExtra("route")
+        routeExtra.value = intent.getStringExtra(EXTRA_ROUTE)
     }
 
     /**
@@ -190,19 +130,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(startRoute: String?) {
+private fun Root(startRoute: String?, onRouteHandled: () -> Unit) {
     val vm: MainViewModel = viewModel()
-    val st by vm.st.collectAsState()
+    val st by vm.st.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
-    var route by remember { mutableStateOf(startRoute ?: "car") }
-    var lastTab by remember { mutableStateOf("car") }
-
-    LaunchedEffect(startRoute) {
-        if (!startRoute.isNullOrBlank() && (startRoute in TABS.map { it.first } || startRoute in SUB_TITLES.keys)) {
-            route = startRoute
-        }
-    }
-
     LaunchedEffect(Unit) {
         vm.boot()
         vm.silentCheckUpdateOnBoot()
@@ -211,7 +142,7 @@ private fun Root(startRoute: String?) {
     // ---- 应用锁：开启后冷启动锁定；切到后台超过 60 秒再回来重新验证系统锁屏 ----
     val km = remember { ctx.getSystemService(android.app.KeyguardManager::class.java) }
     var appLocked by remember { mutableStateOf(vm.repo.store.appLockEnabled && st.loggedIn) }
-    var lastStopAt by remember { mutableStateOf(0L) }
+    var lastStopAt by remember { mutableLongStateOf(0L) }
     val lockLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == android.app.Activity.RESULT_OK) {
             appLocked = false
@@ -265,18 +196,6 @@ private fun Root(startRoute: String?) {
         }
     }
 
-    LaunchedEffect(route) {
-        if (route in TABS.map { it.first }) lastTab = route
-        when (route) {
-            "energy" -> vm.loadPlan(report = false)
-            "records" -> vm.loadTrend(report = false)
-            "automate" -> vm.reloadSceneLogs()
-            "diag" -> vm.refresh(false)
-        }
-    }
-
-    BackHandler(enabled = st.loggedIn && route !in TABS.map { it.first }) { route = lastTab }
-
     val banner = st.err ?: st.msg
     // 成功和普通失败都自动消失；用户仍可点击提示立即关闭，避免红框长时间挡住后续状态。
     LaunchedEffect(st.msgId, st.err, st.msg) {
@@ -291,88 +210,21 @@ private fun Root(startRoute: String?) {
             .fillMaxSize()
             .background(D.bg)
     ) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            if (!st.loggedIn) {
-                Box(Modifier.weight(1f)) { LoginScreen(st, vm) }
-            } else {
-                if (route !in TABS.map { it.first }) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(D.accentSoft)
-                                .pressable { route = lastTab },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_v_back),
-                                contentDescription = "返回",
-                                tint = D.accent,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        Spacer(Modifier.size(11.dp))
-                        Text(
-                            SUB_TITLES[route] ?: "",
-                            style = T.h2.copy(fontSize = 17.sp),
-                            color = D.ink
-                        )
-                    }
-                }
-                Box(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    when (route) {
-                        "car" -> HomeScreen(st, vm) { route = it }
-                        "climate" -> ClimateScreen(st, st.state, vm)
-                        "energy" -> EnergyScreen(st, st.state, vm) { route = it }
-                        "records" -> RecordsScreen(st, vm) { route = it }
-                        "more" -> MoreScreen(st, vm) { route = it }
-                        "safety" -> SafetyScreen(st, st.state, vm)
-                        "location" -> LocationScreen(st, st.state, vm) { lat, lon ->
-                            val ok = openCarMap(ctx, lat, lon, st.mapPreference)
-                            if (!ok) vm.note("手机里没有能打开地图的应用")
-                        }
-                        "remind" -> RemindScreen(st, vm)
-                        "automate" -> AutomateScreen(st, vm) { route = it }
-                        "diag" -> DiagScreen(st.state, vm.repo)
-                        "dvr" -> DvrCorrectScreen(vm)
-                        "history_all" -> HistoryAllScreen(st, vm)
-                        "ops" -> OpsScreen(st, vm)
-                        "settings" -> SettingsScreen(st, vm, vm.repo) {
-                            vm.setWatching(false)
-                            vm.logout()
-                            route = "car"
-                        }
-                        "app_settings" -> AppSettingsScreen(st, vm, go = { route = it })
-                    }
-                    // 胶囊浮在内容之上：不占布局高度，下面不留任何底条、渐变或遮罩
-                    BottomBar(current = route) { k ->
-                        if (k == route) {
-                            // 再点当前这页也有回应：重新拉一次这页的数据
-                            when (k) {
-                                "car" -> vm.refresh(report = true)
-                                "energy" -> vm.loadPlan()
-                                "records" -> vm.loadTrend()
-                                else -> vm.note("已经在「${TABS.first { it.first == k }.second}」这页了")
-                            }
-                        } else {
-                            route = k
-                        }
-                    }
-                }
+        val screens = rememberSaveableStateHolder()
+        if (appLocked) {
+            UnlockScreen(promptUnlock) { (ctx as? android.app.Activity)?.finish() }
+            return@Box
+        }
+        if (st.loggedIn) {
+            screens.SaveableStateProvider("signedIn") {
+                AppNavigation(st, vm, startRoute, onRouteHandled)
             }
+        } else {
+            LaunchedEffect(Unit) { screens.removeState("signedIn") }
+            LoginScreen(st, vm)
         }
 
         if (banner != null) {
-            // 结果提示固定在屏幕顶部：底部有导航胶囊，放那里会被拇指和胶囊挡住
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Box(
                     Modifier
@@ -384,7 +236,7 @@ private fun Root(startRoute: String?) {
                         .clickable { vm.clearMsg() }
                         .padding(horizontal = 18.dp, vertical = 14.dp)
                 ) {
-                    Text(banner, style = T.body, color = Color.White)
+                    Text(banner, style = T.body, color = if (st.err != null && D.isDark) D.stage else D.onStage)
                 }
             }
         } else if (st.busy) {
@@ -392,101 +244,32 @@ private fun Root(startRoute: String?) {
             BusyChip()
         }
 
-        // 全局二次确认弹窗：解锁、后备箱、降车窗以及清空数据共用
-        val confirmTitle = st.confirmTitle
-        if (confirmTitle != null) {
-            androidx.compose.ui.window.Dialog(onDismissRequest = { vm.cancelConfirm() }) {
-                val shape = RoundedCornerShape(24.dp)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .shadow(20.dp, shape, clip = false)
-                        .clip(shape)
-                        .background(D.card)
-                        .border(1.dp, D.line, shape)
-                        .padding(20.dp)
-                ) {
-                    Text(confirmTitle, style = T.h2.copy(fontSize = 17.sp), color = D.ink)
-                    Spacer(Modifier.height(10.dp))
-                    Text(st.confirmBody, style = T.cap.copy(fontSize = 13.sp, lineHeight = 20.sp), color = D.ink2)
-                    Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(D.bg)
-                                .pressable { vm.cancelConfirm() }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("取消", style = T.capM.copy(fontSize = 13.sp), color = D.ink2)
-                        }
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(D.accent)
-                                .pressable { vm.confirmNow() }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(st.confirmLabel, style = T.capM.copy(fontSize = 13.sp), color = D.onAccent)
-                        }
-                    }
-                }
-            }
+        st.confirmTitle?.let { title ->
+            ConfirmDialog(
+                title = title, body = st.confirmBody, okText = st.confirmLabel,
+                onOk = vm::confirmNow, onCancel = vm::cancelConfirm
+            )
         }
+    }
+}
 
-        // 应用锁遮罩：盖在最上层，不验证看不到任何车况与车控按钮
-        if (appLocked) {
-            BackHandler(enabled = true) { (ctx as? android.app.Activity)?.finish() }
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .background(D.bg)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Box(
-                    Modifier.size(68.dp).clip(RoundedCornerShape(22.dp)).background(D.accentSoft),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_v_lock),
-                        contentDescription = null,
-                        tint = D.accent,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
-                Text("轻驭已锁定", style = T.h2.copy(fontSize = 20.sp), color = D.ink)
-                Spacer(Modifier.height(8.dp))
-                Text("验证手机锁屏密码、指纹或人脸后继续使用", style = T.cap, color = D.ink3)
-                Spacer(Modifier.height(24.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(D.accent)
-                        .pressable { promptUnlock() }
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("解锁轻驭", style = T.capM.copy(fontSize = 15.sp), color = D.onAccent)
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "退出 App",
-                    style = T.cap,
-                    color = D.ink3,
-                    modifier = Modifier.pressable { (ctx as? android.app.Activity)?.finish() }.padding(8.dp)
-                )
-            }
-        }
+@Composable
+private fun UnlockScreen(promptUnlock: () -> Unit, exit: () -> Unit) {
+    BackHandler(onBack = exit)
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+            .verticalScroll(rememberScrollState()).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        VIcon(R.drawable.ic_v_lock, 40, D.accent)
+        Spacer(Modifier.height(20.dp))
+        Text("轻驭已锁定", style = T.pageTitle, color = D.ink)
+        Spacer(Modifier.height(8.dp))
+        Text("验证手机锁屏密码、指纹或人脸后继续使用", style = T.cap, color = D.ink2)
+        Spacer(Modifier.height(24.dp))
+        Btn("解锁轻驭", primary = true, onClick = promptUnlock)
+        Text("退出应用", style = T.body, color = D.ink2, modifier = Modifier.pressable(onClick = exit).padding(16.dp))
     }
 }
 
@@ -521,72 +304,6 @@ private fun BusyChip() {
                     useCenter = false,
                     style = Stroke(width = size.minDimension * 0.16f)
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BottomBar(current: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
-    val pill = RoundedCornerShape(30.dp)
-    val chip = RoundedCornerShape(15.dp)
-    Box(
-        modifier
-            .fillMaxWidth()
-            // 只留这颗悬浮胶囊，四周全部透出页面内容
-            .navigationBarsPadding()
-            .padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 14.dp)
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(64.dp)
-                .shadow(10.dp, pill, clip = false, ambientColor = D.shadowSoft, spotColor = D.shadowSoft)
-                .clip(pill)
-                .background(D.card)
-                .border(1.dp, D.line.copy(alpha = 0.85f), pill)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            for ((key, label, icon) in TABS) {
-                val on = current == key || (SUB_TITLES.containsKey(current) && key == "more")
-                val bg by animateColorAsState(
-                    targetValue = if (on) D.accentSoft else Color.Transparent,
-                    animationSpec = tween(180),
-                    label = "tabBg"
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (on) D.accent else D.ink3,
-                    animationSpec = tween(180),
-                    label = "tabFg"
-                )
-                val iconSize by animateFloatAsState(
-                    targetValue = if (on) 23f else 21f,
-                    animationSpec = tween(180),
-                    label = "tabSize"
-                )
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .pressable { onSelect(key) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        Modifier
-                            .size(42.dp)
-                            .clip(chip)
-                            .background(bg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(icon),
-                            contentDescription = label,
-                            tint = fg,
-                            modifier = Modifier.size(iconSize.dp)
-                        )
-                    }
-                }
             }
         }
     }

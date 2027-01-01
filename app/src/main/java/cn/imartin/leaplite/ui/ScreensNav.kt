@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,7 +24,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.R
-import cn.imartin.leaplite.data.CarState
 import cn.imartin.leaplite.data.PoiParser
 import cn.imartin.leaplite.data.PoiSpot
 import cn.imartin.leaplite.vm.MainViewModel
@@ -36,11 +34,9 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
-fun NavToCarSection(s: CarState?, vm: MainViewModel) {
-    val st by vm.st.collectAsState()
-    val vehicles = st.vehicles
-    val currentVehicle = vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: vehicles.firstOrNull()
-    val canSendNav = cn.imartin.leaplite.data.CarModel.capabilities(currentVehicle, s).hasRight(180)
+fun NavToCarSection(st: Ui, vm: MainViewModel) {
+    val s = st.state
+    val canSendNav = st.capabilities.hasRight(180)
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     var resolved by remember { mutableStateOf<PoiSpot?>(null) }

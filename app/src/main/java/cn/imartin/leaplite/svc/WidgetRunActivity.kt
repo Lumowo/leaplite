@@ -2,7 +2,6 @@ package cn.imartin.leaplite.svc
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
@@ -101,17 +100,20 @@ class WidgetRunActivity : Activity() {
 
         // 确认卡是固定的白卡（不跟深色模式变），所以这里取白天的强调色：深色配白字永远读得清。
         // 之前写死过棕色，换主题后这张卡会成为唯一的棕色残留。
+        // 卡片里的灰度也走 Neutrals 的白天值，和 App 内同族的中性色对齐，不再各写一份字面量。
         val store = cn.imartin.leaplite.data.Repo.get(applicationContext).store
-        val accentOnCard = cn.imartin.leaplite.ui.Palettes.of(store.palette).dayAccent.toInt()
+        val spec = cn.imartin.leaplite.ui.Palettes.of(store.palette)
+        val accentOnCard = spec.dayAccent.toInt()
+        val neutral = cn.imartin.leaplite.ui.Neutrals.of(spec.family, false)
 
         val card = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            background = roundBg(0xFFFFFFFF.toInt(), 22)
+            background = roundBg(neutral.card.toInt(), 22)
             setPadding(dp(20), dp(20), dp(20), dp(18))
             addView(
                 TextView(this@WidgetRunActivity).apply {
                     text = title
-                    setTextColor(0xFF151518.toInt())
+                    setTextColor(neutral.ink.toInt())
                     textSize = 17f
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                 }
@@ -119,7 +121,7 @@ class WidgetRunActivity : Activity() {
             addView(
                 TextView(this@WidgetRunActivity).apply {
                     text = body
-                    setTextColor(0xFF66666D.toInt())
+                    setTextColor(neutral.ink2.toInt())
                     textSize = 13f
                     setLineSpacing(dp(3).toFloat(), 1.0f)
                 },
@@ -135,15 +137,15 @@ class WidgetRunActivity : Activity() {
                 text = "取消"
                 textSize = 14f
                 gravity = Gravity.CENTER
-                setTextColor(0xFF44444A.toInt())
-                background = roundBg(0xFFF2F2F4.toInt(), 12)
+                setTextColor(neutral.ink2.toInt())
+                background = roundBg(neutral.trackBg.toInt(), 12)
                 setOnClickListener { dismissConfirm() }
             }
             val ok = TextView(this@WidgetRunActivity).apply {
                 text = okLabel
                 textSize = 14f
                 gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
+                setTextColor(spec.dayOnAccent.toInt())
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 background = roundBg(accentOnCard, 12)
                 setOnClickListener {
@@ -194,14 +196,19 @@ class WidgetRunActivity : Activity() {
     /** 在屏幕顶部正中显示一个小黑条 */
     private fun showResult(text: String) {
         val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
+        // 和 TipActivity 的浮条同一套取值：深底浅字，颜色跟当前配色的中性族走
+        val store = cn.imartin.leaplite.data.Repo.get(applicationContext).store
+        val neutral = cn.imartin.leaplite.ui.Neutrals.of(
+            cn.imartin.leaplite.ui.Palettes.of(store.palette).family, true
+        )
         val pill = TextView(this).apply {
             this.text = text
-            setTextColor(Color.WHITE)
+            setTextColor(neutral.onStage.toInt())
             textSize = 14f
             setPadding(dp(16), dp(10), dp(16), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(20).toFloat()
-                setColor(0xE6222226.toInt())
+                setColor(neutral.stage.toInt())
             }
         }
         val root = FrameLayout(this).apply {

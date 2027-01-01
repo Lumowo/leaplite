@@ -11,14 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,12 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import cn.imartin.leaplite.R
-import cn.imartin.leaplite.data.CarState
 import cn.imartin.leaplite.data.PreparePreset
 import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
@@ -45,11 +41,8 @@ internal fun psFullHm(ts: Long): String = SimpleDateFormat("MM-dd HH:mm", Locale
 // ================= 1. 一键备车方案（cmd 360） =================
 
 @Composable
-fun PreparePresetSection(s: CarState?, vm: MainViewModel) {
-    val st by vm.st.collectAsState()
-    val vehicles = st.vehicles
-    val currentVehicle = vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: vehicles.firstOrNull()
-    val canPrepareCar = cn.imartin.leaplite.data.CarModel.capabilities(currentVehicle, s).hasRight(360)
+fun PreparePresetSection(st: Ui, vm: MainViewModel) {
+    val canPrepareCar = st.capabilities.hasRight(360)
     var presets by remember { mutableStateOf(vm.repo.store.preparePresets()) }
     var editTarget by remember { mutableStateOf<PreparePreset?>(null) }
     var editOpen by remember { mutableStateOf(false) }

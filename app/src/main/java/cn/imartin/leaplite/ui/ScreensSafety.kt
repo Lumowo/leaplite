@@ -18,12 +18,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import cn.imartin.leaplite.R
-import cn.imartin.leaplite.data.CarState
 import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
 
 @Composable
-fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
+fun SafetyScreen(st: Ui, vm: MainViewModel) {
+    val s = st.state
     Screen {
         VCard(pad = 12) {
             CardHead(
@@ -42,38 +42,50 @@ fun SafetyScreen(st: Ui, s: CarState?, vm: MainViewModel) {
             CardHead("车身状态")
             VRow("车门", R.drawable.ic_v_unlock, first = true) {
                 Text(
-                    if (s?.doorsOpen == true) "有门未关" else "全部关闭",
+                    when (s?.doorsClosed) {
+                        true -> "全部关闭"
+                        false -> "有门未关"
+                        null -> "未完整上报"
+                    },
                     style = T.cap,
                     color = if (s?.doorsOpen == true) D.warn else D.ink2
                 )
             }
             VRow("门锁", R.drawable.ic_v_lock) {
                 Text(
-                    if (s?.locked == true) "已上锁" else "未上锁",
+                    s.lockText,
                     style = T.cap,
-                    color = if (s?.locked == true) D.ink2 else D.warn
+                    color = if (s?.locked == false) D.warn else D.ink2
                 )
             }
             VRow("车窗", R.drawable.ic_v_window) {
                 Text(
-                    if ((s?.windowsOpen ?: 0) > 0) "${s!!.windowsOpen} 扇开启" else "全部关闭",
+                    s.windowText,
                     style = T.cap,
                     color = if ((s?.windowsOpen ?: 0) > 0) D.warn else D.ink2
                 )
             }
             VRow("后备箱", R.drawable.ic_v_trunk) {
                 Text(
-                    if (s?.trunkOpen == true) "开启" else "关闭",
+                    when (s?.trunkClosed) {
+                        true -> "关闭"
+                        false -> "开启"
+                        null -> "未上报"
+                    },
                     style = T.cap,
                     color = if (s?.trunkOpen == true) D.warn else D.ink2
                 )
             }
             VRow("遮阳帘", R.drawable.ic_v_sun) {
-                Text(if ((s?.sunshade ?: 0) > 50) "已打开" else "已收起", style = T.cap, color = D.ink2)
+                Text(s?.sunshade?.let { if (it > 50) "已打开" else "已收起" } ?: "未上报", style = T.cap, color = D.ink2)
             }
             VRow("胎压报警", R.drawable.ic_v_tire) {
                 Text(
-                    if (s?.tireAlarm == true) "有报警" else "正常",
+                    when {
+                        s?.tireAlarm == true -> "有报警"
+                        s == null || s.tires.all { it == null } -> "未上报"
+                        else -> "暂无报警"
+                    },
                     style = T.cap,
                     color = if (s?.tireAlarm == true) D.warn else D.ink2
                 )

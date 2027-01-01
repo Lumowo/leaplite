@@ -19,7 +19,6 @@ import java.util.concurrent.TimeUnit
 object UpdateChecker {
     const val RELEASES_PAGE = "https://github.com/Lumowo/leaplite/releases"
     const val PROJECT_PAGE = "https://github.com/Lumowo/leaplite"
-    const val CHANGELOG_PAGE = "https://github.com/Lumowo/leaplite/blob/main/CHANGELOG.md"
     const val LICENSE_PAGE = "https://www.gnu.org/licenses/gpl-3.0.html"
     private const val LATEST_API = "https://api.github.com/repos/Lumowo/leaplite/releases/latest"
 

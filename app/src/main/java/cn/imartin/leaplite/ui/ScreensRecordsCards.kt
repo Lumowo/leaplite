@@ -70,7 +70,7 @@ internal fun FuelCard(s: CarState?) {
 
 /** 充电历史：本机快照合并出来的每次充电（电量连续上升算一次）。 */
 @Composable
-internal fun ChargeHistoryCard(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
+internal fun ChargeHistoryCard(st: Ui, vm: MainViewModel, openHistory: (HistoryTab) -> Unit) {
     val ctx = LocalContext.current
     var selectedCharge by remember { mutableStateOf<ChargeSession?>(null) }
     val list = st.sessions
@@ -143,7 +143,7 @@ internal fun ChargeHistoryCard(st: Ui, vm: MainViewModel, go: (String) -> Unit) 
                 style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.sp, lineHeight = 15.sp),
                 color = D.ink3
             )
-            SeeAllRow("查看全部 ${list.size} 次") { go("history_all") }
+            SeeAllRow("查看全部 ${list.size} 次") { openHistory(HistoryTab.Charges) }
         }
     }
 
@@ -163,7 +163,7 @@ internal fun ChargeHistoryCard(st: Ui, vm: MainViewModel, go: (String) -> Unit) 
 
 /** 耗电历史：按日末 SOC 差 + 当日充电量还原，和充电历史用同一套本机快照。 */
 @Composable
-internal fun ConsumptionHistoryCard(st: Ui, vm: MainViewModel, go: (String) -> Unit) {
+internal fun ConsumptionHistoryCard(st: Ui, vm: MainViewModel, openHistory: (HistoryTab) -> Unit) {
     val ctx = LocalContext.current
     var selectedDay by remember { mutableStateOf<ConsumptionDay?>(null) }
     val consumption = st.consumptions
@@ -285,7 +285,7 @@ internal fun ConsumptionHistoryCard(st: Ui, vm: MainViewModel, go: (String) -> U
                 style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.sp, lineHeight = 15.sp),
                 color = D.ink3
             )
-            SeeAllRow("查看全部 ${consumption.size} 天") { go("history_all") }
+            SeeAllRow("查看全部 ${consumption.size} 天") { openHistory(HistoryTab.Days) }
         }
     }
 

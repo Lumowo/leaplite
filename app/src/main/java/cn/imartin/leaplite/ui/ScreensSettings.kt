@@ -2,11 +2,11 @@
 
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.core.content.ContextCompat
 import cn.imartin.leaplite.BuildConfig
 import cn.imartin.leaplite.data.UpdateChecker
@@ -16,7 +16,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -48,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,8 +61,7 @@ import java.util.Locale
 fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var pin2 by remember { mutableStateOf("") }
-    val currentVehicle = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
-    val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(currentVehicle, st.state)
+    val capabilities = st.capabilities
     Screen {
         VCard(pad = 12) {
             CardHead("账号", icon = R.drawable.ic_v_lock)
@@ -220,7 +218,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                                     append(" · ")
                                     append(spec.seatText)
                                     if (v.rights.isNotEmpty()) append(" · ${v.rights.size} 项权限")
-                                    if (v.plate.isNotEmpty()) append(" · ${v.plate}")
+                                    showPlate(v)?.let { append(" · $it") }
                                 },
                                 style = T.cap.copy(fontSize = 11.sp),
                                 color = D.ink3
@@ -242,7 +240,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                         value = aliasText,
                         onValueChange = { if (it.length <= 20) aliasText = it },
                         singleLine = true,
-                        textStyle = T.body.copy(fontSize = 13.sp),
+                        textStyle = T.body.copy(fontSize = 13.sp, color = D.ink),
                         cursorBrush = SolidColor(D.accent),
                         modifier = Modifier
                             .weight(1f)
@@ -271,7 +269,7 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "已按 ${capabilities.model.code} 适配功能与权限，不支持的车控入口自动隐藏。",
+                    "当前车型为 ${capabilities.model.code}，快捷操作会根据账号权限显示。",
                     style = T.micro.copy(fontSize = 10.sp, lineHeight = 15.sp, letterSpacing = 0.sp),
                     color = D.ink3
                 )
@@ -282,11 +280,67 @@ fun SettingsScreen(st: Ui, vm: MainViewModel, repo: Repo, onLogout: () -> Unit) 
 }
 
 @Composable
-fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
+internal fun AppearanceControls(st: Ui, vm: MainViewModel) {
+    Seg(
+        listOf("跟随系统", "白天", "黑夜"),
+        selected = st.themeMode,
+        onSelect = { vm.setTheme(it) }
+    )
+    Spacer(Modifier.height(8.dp))
+    Text(
+        if (st.themeMode == 0) "跟随系统深浅色；桌面小组件下次刷新时同步（最长约半小时）。"
+        else "当前固定为" + (if (st.themeMode == 1) "白天" else "黑夜") + "模式，桌面小组件同步此模式。",
+        style = T.cap.copy(fontSize = 11.sp, lineHeight = 16.sp),
+        color = D.ink3
+    )
+
+    Spacer(Modifier.height(14.dp))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
+    Spacer(Modifier.height(12.dp))
+    Text("配色", style = T.capM.copy(fontSize = 12.sp), color = D.ink2)
+    Spacer(Modifier.height(9.dp))
+    // 色点用各自主题自己的强调色，所以站在当前配色里也能看出别的主题长什么样
+    Palettes.all.indices.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { i ->
+                val p = Palettes.all[i]
+                val on = i == st.palette
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .pressable { if (!on) vm.setPalette(i) }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .then(
+                                if (on) Modifier.border(2.dp, D.ink.copy(alpha = 0.55f), CircleShape)
+                                else Modifier.border(1.dp, D.line, CircleShape)
+                            )
+                            .padding(4.dp)
+                            .clip(CircleShape)
+                            .background(Color(if (st.dark) p.nightAccent else p.dayAccent))
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        p.label,
+                        style = T.capM,
+                        color = if (on) D.ink else D.ink3,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (Destination) -> Unit) {
     val ctx = LocalContext.current
-    val currentVehicle = st.vehicles.firstOrNull { it.vin == vm.repo.vin() } ?: st.vehicles.firstOrNull()
-    val capabilities = cn.imartin.leaplite.data.CarModel.capabilities(currentVehicle, st.state)
-    val supportedQuickIds = QUICK_IDS.filter { capabilities.supportsQuickAction(it) }
     // 系统文件选择器：账本 CSV 或设置备份 JSON，按内容首字符分流
     val pickCsv = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -309,58 +363,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                 accent = true,
                 icon = R.drawable.ic_v_sun
             )
-            Seg(
-                listOf("跟随系统", "白天", "黑夜"),
-                selected = st.themeMode,
-                onSelect = { vm.setTheme(it) }
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (st.themeMode == 0) "跟随系统深浅色；桌面小组件下次刷新时同步（最长约半小时）。"
-                else "当前固定为" + (if (st.themeMode == 1) "白天" else "黑夜") + "模式，桌面小组件同步此模式。",
-                style = T.cap.copy(fontSize = 11.sp, lineHeight = 16.sp),
-                color = D.ink3
-            )
-
-            Spacer(Modifier.height(14.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
-            Spacer(Modifier.height(12.dp))
-            Text("配色", style = T.capM.copy(fontSize = 12.sp), color = D.ink2)
-            Spacer(Modifier.height(9.dp))
-            // 色点用各自主题自己的强调色，所以站在当前配色里也能看出别的主题长什么样
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Palettes.all.forEachIndexed { i, p ->
-                    val on = i == st.palette
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .pressable { vm.setPalette(i) }
-                            .padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .then(
-                                    if (on) Modifier.border(2.dp, D.ink.copy(alpha = 0.55f), CircleShape)
-                                    else Modifier.border(1.dp, D.line, CircleShape)
-                                )
-                                .padding(4.dp)
-                                .clip(CircleShape)
-                                .background(Color(if (st.dark) p.nightAccent else p.dayAccent))
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        Text(
-                            p.label,
-                            style = T.micro.copy(fontSize = 9.5.sp, letterSpacing = 0.sp),
-                            color = if (on) D.ink else D.ink3,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
+            AppearanceControls(st, vm)
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -408,31 +411,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
         }
 
         Gap(8)
-        VCard(pad = 12) {
-            CardHead("首页快捷按钮", "四个图标位", icon = R.drawable.ic_v_bell)
-            (0..3).forEach { i ->
-                val cur = st.quick.getOrNull(i) ?: listOf("find", "trunk", "window", "remind")[i]
-                if (i > 0) {
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
-                }
-                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("位置 ${i + 1}", style = T.capM.copy(fontSize = 12.5.sp), color = D.ink)
-                        Spacer(Modifier.weight(1f))
-                        Text("当前：${quickLabel(cur)}", style = T.cap.copy(fontSize = 11.5.sp), color = D.accent)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        supportedQuickIds.forEach { id ->
-                            Chip(quickShort(id), cur == id) { vm.setQuick(i, id) }
-                        }
-                    }
-                }
-            }
-        }
+        QuickSettings(st.quickLayout, vm::setQuick)
         Section("车端参数")
         VCard(pad = 12) {
             CardHead(
@@ -595,12 +574,12 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                     }.isSuccess
                     if (!list) {
                         runCatching {
-                            ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                            ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${ctx.packageName}".toUri()))
                         }
                     }
                 } else {
                     val asked = runCatching {
-                        ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
+                        ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${ctx.packageName}".toUri()))
                     }.isSuccess
                     if (asked) {
                         vm.note("若没弹出「忽略电池优化」确认框，回设置页下拉刷新看状态")
@@ -610,7 +589,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                         }.isSuccess
                         if (!list) {
                             runCatching {
-                                ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                                ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${ctx.packageName}".toUri()))
                             }
                         }
                         vm.note("系统没弹白名单请求：设置 → 电池 → 后台耗电管理 → 轻驭 → 允许后台高耗电")
@@ -618,11 +597,11 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                 }
             }
             PermCheckRow("自启动与后台保活", "需在系统详情手动允许", null, "应用详情") {
-                ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${ctx.packageName}".toUri()))
             }
             PermCheckRow("安装未知来源应用", if (installOk) "已允许" else "未允许", installOk, "去设置") {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")))
+                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${ctx.packageName}".toUri()))
                 }
             }
             PermCheckRow("通知铃声与震动", "由系统渠道「解锁提醒」管理", null, "调整铃声") {
@@ -632,7 +611,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (String) -> Unit = {}) {
                 ctx.startActivity(i)
             }
             Spacer(Modifier.height(4.dp))
-            LinkRow("信号自检（原数据自检）", "查看") { go("diag") }
+            LinkRow("信号自检（原数据自检）", "查看") { go(Destination.Diag) }
             DiagReportSection(st, vm)
             Spacer(Modifier.height(8.dp))
             // 磁贴不会自己出现在控制中心：Android 13+ 直接向系统请求添加，低版本只能给手动路径。
@@ -823,6 +802,7 @@ private fun PinInput(label: String, value: String, modifier: Modifier = Modifier
                 textStyle = T.h2.copy(color = D.ink),
                 cursorBrush = SolidColor(D.accent),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth().onFocusChanged { pinFocused = it.isFocused },
                 decorationBox = { inner ->
                     Box {

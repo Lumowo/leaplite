@@ -1,7 +1,5 @@
 package cn.imartin.leaplite.ui
 
-import cn.imartin.leaplite.R
-
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -70,7 +68,7 @@ fun VIcon(res: Int, size: Int = 18, tint: Color = D.ink2, modifier: Modifier = M
 }
 
 /**
- * 全站唯一的页标题区：18sp 半粗标题 + 10.5sp 灰副标，末尾自带 8dp 间距。
+ * 全站唯一的页标题区：主标题、副标题及可选的辅助操作。
  * 标题页、Tab 页都用它，切页时文字基线才一致；右侧可挂一个小操作。
  * icon 给带图标的页（空调页等）；note 放副标下面的第三条（如 StaleLine）。
  * 字号统一取 T.pageTitle / T.pageSub，别处不要再手写 18sp 标题。
@@ -114,11 +112,11 @@ fun PageHead(
             trailing()
         }
     }
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(10.dp))
 }
 
 /**
- * 分区标签：一行 11sp 灰字，把长页面的卡片切成 2–4 组。
+ * 分区标签：一行灰字，把长页面的卡片切成 2–4 组。
  * 只有字：无底色、无描边、无图标，纯靠字号和留白分层。
  */
 @Composable
@@ -126,43 +124,34 @@ fun Section(label: String) {
     Text(
         label,
         style = T.micro.copy(
-            fontSize = 11.sp,
-            lineHeight = 15.sp,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
             letterSpacing = 0.2.sp,
             fontWeight = FontWeight.Medium
         ),
         color = D.ink3,
-        modifier = Modifier.padding(start = 2.dp, top = 10.dp, bottom = 5.dp)
+        modifier = Modifier.padding(start = 2.dp, top = 11.dp, bottom = 6.dp)
     )
 }
 
-/**
- * 全站唯一的卡片容器。朴素平面：纯白面 + 一根极淡边线 + 一层很轻的投影 + 20dp 圆角。
- * 深色主题靠 1dp 描边分层；不做卡内渐变、不做渐变描边、不加光晕。
- * 之前并存的 SoftCard / CardBox 已合并到这里，改这一处等于改全站。
- */
+/** 首页渐变和普通卡片共用轮廓，背景由各自绘制。 */
+internal fun Modifier.cardFrame(): Modifier {
+    val shape = RoundedCornerShape(D.r)
+    return shadow(2.dp, shape, ambientColor = D.shadowSoft, spotColor = D.shadowSoft)
+        .border(0.5.dp, D.line.copy(alpha = if (D.isDark) 1f else 0.65f), shape)
+}
+
 @Composable
 fun VCard(
     modifier: Modifier = Modifier,
     pad: Int = 12,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(D.r)
     Column(
-        modifier
-            .fillMaxWidth()
-            .shadow(
-                6.dp,
-                shape,
-                clip = false,
-                ambientColor = D.shadowSoft,
-                spotColor = D.shadowSoft
-            )
-            .clip(shape)
-            .background(D.card)
-            .border(1.dp, D.line.copy(alpha = if (D.isDark) 1f else 0.55f), shape)
-            .padding(pad.dp)
-    ) { content() }
+        modifier.fillMaxWidth().cardFrame().background(D.card)
+            .padding(horizontal = pad.dp, vertical = minOf(pad, 9).dp),
+        content = content
+    )
 }
 
 /**
@@ -182,7 +171,7 @@ fun CardHead(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(bottom = if (note == null) 6.dp else 8.dp)
+            .padding(bottom = if (note == null) 4.dp else 6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
@@ -205,9 +194,9 @@ fun CardHead(
             if (trailing != null) {
                 Text(
                     trailing,
-                    style = T.capM.copy(fontSize = 11.5.sp, lineHeight = 17.sp),
+                    style = T.capM,
                     color = trailingColor ?: (if (accent) D.accent else D.ink3),
-                    modifier = Modifier.then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).padding(start = 8.dp),
+                    modifier = Modifier.then(if (onClick != null) Modifier.pressable(onClick = onClick).padding(vertical = 6.dp) else Modifier).padding(start = 8.dp),
                     maxLines = 1
                 )
             }
@@ -225,7 +214,7 @@ fun CardHead(
 }
 
 /**
- * 环形仪表。温度环和电量环都用它，环本身可当作开关点。
+ * 温度环只显示设定值，空调开关由独立按钮控制。
  */
 @Composable
 fun RingGauge(
@@ -342,11 +331,8 @@ fun BarsRow(
 ) {
     var selected by remember { mutableStateOf<Int?>(null) }
     val hi = values.maxOrNull() ?: 0f
+    // 气泡是浮在卡片上的小卡：底、描边、文字全取当前令牌，明暗和六套配色都自动对齐
     val tipShape = RoundedCornerShape(14.dp)
-    val tipBg = if (D.isDark) Color(0xB3303835) else Color(0xBFE7ECE9)
-    val tipBorder = if (D.isDark) Color(0x2EFFFFFF) else Color(0xCCFFFFFF)
-    val tipValueColor = if (D.isDark) D.onStage else D.ink
-    val tipSubColor = if (D.isDark) D.onStage2 else D.ink2
     val tipGapPx = with(LocalDensity.current) { 5.dp.roundToPx() }
     Row(
         modifier.fillMaxWidth().height(maxHeight.dp),
@@ -378,24 +364,17 @@ fun BarsRow(
                     ) {
                         Column(
                             modifier = Modifier
+                                .shadow(8.dp, tipShape, ambientColor = D.shadowSpot, spotColor = D.shadowSpot)
                                 .clip(tipShape)
-                                .background(tipBg)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = if (D.isDark) 0.10f else 0.48f),
-                                            Color.White.copy(alpha = 0.02f)
-                                        )
-                                    )
-                                )
-                                .border(1.dp, tipBorder, tipShape)
+                                .background(D.card)
+                                .border(1.dp, D.line, tipShape)
                                 .padding(horizontal = 11.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             labels.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { title ->
                                 Text(
                                     title,
-                                    color = tipSubColor,
+                                    color = D.ink3,
                                     fontSize = 9.5.sp,
                                     lineHeight = 13.sp,
                                     maxLines = 1
@@ -403,7 +382,7 @@ fun BarsRow(
                             }
                             Text(
                                 formatBarValue(v, valueDecimals, valueSuffix),
-                                color = tipValueColor,
+                                color = D.ink,
                                 fontSize = 12.5.sp,
                                 lineHeight = 17.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -412,7 +391,7 @@ fun BarsRow(
                             supportText?.invoke(i)?.takeIf { it.isNotBlank() }?.let { extra ->
                                 Text(
                                     extra,
-                                    color = tipSubColor,
+                                    color = D.ink3,
                                     fontSize = 9.5.sp,
                                     lineHeight = 13.sp,
                                     maxLines = 1
@@ -461,7 +440,7 @@ data class MiniSpec(val icon: Int, val value: String, val unit: String, val labe
 @Composable
 fun MiniStats(items: List<MiniSpec>, tint: Color = D.accent) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -472,12 +451,12 @@ fun MiniStats(items: List<MiniSpec>, tint: Color = D.accent) {
             ) {
                 Box(
                     Modifier
-                        .size(24.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(21.dp)
+                        .clip(RoundedCornerShape(7.dp))
                         .background(D.bg),
                     contentAlignment = Alignment.Center
                 ) { VIcon(spec.icon, 13, tint) }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 FitText(
                     if (spec.unit.isEmpty()) spec.value else "${spec.value}${spec.unit}",
                     style = T.bodyM.copy(fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum"),
@@ -498,107 +477,6 @@ fun MiniStats(items: List<MiniSpec>, tint: Color = D.accent) {
     }
 }
 
-/** 2×2 四宫格迷你指标：两列两行，格子居中排图标、数值与标签。 */
-@Composable
-fun MiniGrid(
-    items: List<MiniSpec>,
-    modifier: Modifier = Modifier,
-    tint: Color = D.accent,
-    onDark: Boolean = false
-) {
-    val valueColor = if (onDark) D.onStage else D.ink
-    val subColor = if (onDark) D.onStage2 else D.ink3
-    Column(
-        modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        items.chunked(2).forEach { row ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                row.forEach { m ->
-                    Column(
-                        Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            Modifier
-                                .size(19.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (onDark) D.onStage.copy(alpha = 0.10f) else D.accentSoft),
-                            contentAlignment = Alignment.Center
-                        ) { VIcon(m.icon, 13, if (onDark) D.accent else tint) }
-                        Spacer(Modifier.height(2.dp))
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                m.value,
-                                style = T.capM.copy(fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = (-0.3).sp),
-                                color = valueColor,
-                                maxLines = 1
-                            )
-                            if (m.unit.isNotEmpty()) {
-                                Text(
-                                    m.unit,
-                                    style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp),
-                                    color = subColor,
-                                    modifier = Modifier.padding(bottom = 1.dp)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(1.dp))
-                        FitText(
-                            m.label,
-                            style = T.micro.copy(fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.1.sp),
-                            color = subColor,
-                            modifier = Modifier.fillMaxWidth(),
-                            minSize = 7.5f,
-                            align = TextAlign.Center
-                        )
-                    }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-data class StripSpec(val icon: Int, val text: String, val ok: Boolean)
-
-/** 状态条：四格等宽小胶囊，正常态白面细边，异常态退到浅槽里。朴素版不投影。 */
-@Composable
-fun StatusStrip(items: List<StripSpec>, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items.forEach { item ->
-            val shape = RoundedCornerShape(999.dp)
-            Row(
-                Modifier
-                    .weight(1f)
-                    .clip(shape)
-                    .then(
-                        if (item.ok) Modifier
-                            .background(D.card)
-                            .border(1.dp, D.line.copy(alpha = if (D.isDark) 1f else 0.55f), shape)
-                        else Modifier.background(D.trackBg)
-                    )
-                    .padding(horizontal = 6.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                VIcon(item.icon, 13, if (item.ok) D.accent else D.ink3)
-                Spacer(Modifier.width(4.dp))
-                FitText(
-                    item.text,
-                    style = T.micro.copy(fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.sp),
-                    color = if (item.ok) D.ink2 else D.ink3,
-                    modifier = Modifier.weight(1f),
-                    minSize = 8f
-                )
-            }
-        }
-    }
-}
-
 /** 大动作卡：左侧标题+副标题，右上角图标。primary 用强调色铺满。 */
 @Composable
 fun ActCard(
@@ -609,30 +487,14 @@ fun ActCard(
     primary: Boolean = false,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(D.r)
     Row(
         modifier
-            .then(
-                if (primary) Modifier
-                else Modifier.shadow(
-                    7.dp,
-                    shape,
-                    clip = false,
-                    ambientColor = D.shadowSoft,
-                    spotColor = D.shadowSpot
-                )
-            )
-            .height(64.dp)
-            .clip(shape)
+            .heightIn(min = 54.dp)
+            .then(if (primary) Modifier.clip(RoundedCornerShape(D.r)) else Modifier.cardFrame())
             .background(if (primary) D.accent else D.card)
-            .border(
-                1.dp,
-                if (primary) Color.Transparent else D.line.copy(alpha = if (D.isDark) 1f else 0.55f),
-                shape
-            )
             .pressable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.Top
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
             FitText(title, style = T.h2.copy(fontSize = 14.sp), color = if (primary) D.onAccent else D.ink, minSize = 12f)
@@ -674,7 +536,7 @@ fun VRow(
             )
         }
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 9.dp),
+            Modifier.fillMaxWidth().padding(vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
@@ -707,115 +569,6 @@ fun XRow(labels: List<String>, modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f)
             )
         }
-    }
-}
-
-/** 四轮胎压：左右两列数值 + 中间俯视车身图，轮子颜色跟着压力走。 */
-@Composable
-fun TireCard(
-    tires: List<Double>,
-    modifier: Modifier = Modifier,
-    title: String = "胎压",
-    unitKpa: Boolean = false,
-    alarm: Boolean = false
-) {
-    val vals = (0..3).map { i -> tires.getOrNull(i)?.takeIf { it > 0.0 } }
-    val bad = alarm || vals.any { it != null && (it < 2.2 || it > 3.0) }
-    VCard(pad = 12, modifier = modifier) {
-        CardHead(
-            title = title,
-            trailing = when {
-                alarm -> "胎压报警"
-                vals.all { it == null } -> "读取中"
-                bad -> "需注意"
-                else -> if (unitKpa) "kPa · 正常" else "正常"
-            },            accent = !bad,
-            trailingColor = if (bad) D.warn else null)
-        Row(
-            Modifier.fillMaxWidth().weight(1f),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                TireCell("左前", vals[0], unitKpa = unitKpa)
-                Spacer(Modifier.height(9.dp))
-                TireCell("左后", vals[2], unitKpa = unitKpa)
-            }
-            CarTop(vals)
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                TireCell("右前", vals[1], end = true, unitKpa = unitKpa)
-                Spacer(Modifier.height(9.dp))
-                TireCell("右后", vals[3], end = true, unitKpa = unitKpa)
-            }
-        }
-    }
-}
-
-@Composable
-private fun TireCell(label: String, v: Double?, end: Boolean = false, unitKpa: Boolean = false) {
-    val ok = v == null || (v >= 2.2 && v <= 3.0)
-    Column(horizontalAlignment = if (end) Alignment.End else Alignment.Start) {
-        Text(label, style = T.micro.copy(fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.4.sp), color = D.ink3)
-        Spacer(Modifier.height(3.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                if (v == null) "—" else if (unitKpa) "${(v * 100.0).toInt()}" else String.format(Locale.CHINA, "%.1f", v),
-                style = T.display.copy(fontSize = if (unitKpa) 16.sp else 18.sp, lineHeight = 22.sp, letterSpacing = (-0.8).sp),
-                color = if (ok) D.ink else D.warn,
-                maxLines = 1
-            )
-            Text(
-                if (unitKpa) "kPa" else "bar",
-                style = T.micro.copy(fontSize = 9.sp, lineHeight = 12.sp),
-                color = D.ink3,
-                modifier = Modifier.padding(start = 3.dp, bottom = 3.dp)
-            )
-        }
-    }
-}
-
-/** 俯视车身示意：车身 + 前后风挡 + 四个轮子，轮子按胎压上色。 */
-@Composable
-private fun CarTop(vals: List<Double?>) {
-    Canvas(
-        Modifier
-            .padding(horizontal = 12.dp)
-            .size(width = 36.dp, height = 74.dp)
-    ) {
-        val w = size.width
-        val h = size.height
-        val bodyW = w * 0.60f
-        val left = (w - bodyW) / 2f
-        val r = CornerRadius(bodyW * 0.36f, bodyW * 0.36f)
-        drawRoundRect(D.ink.copy(alpha = 0.07f), Offset(left, 0f), Size(bodyW, h), r)
-        drawRoundRect(D.line, Offset(left, 0f), Size(bodyW, h), r, style = Stroke(1.dp.toPx()))
-        drawLine(
-            D.line,
-            Offset(left + bodyW * 0.10f, h * 0.27f),
-            Offset(left + bodyW * 0.90f, h * 0.27f),
-            1.dp.toPx()
-        )
-        drawLine(
-            D.line,
-            Offset(left + bodyW * 0.12f, h * 0.72f),
-            Offset(left + bodyW * 0.88f, h * 0.72f),
-            1.dp.toPx()
-        )
-        val tw = w * 0.14f
-        val th = h * 0.16f
-        val xL = left - tw * 0.78f
-        val xR = left + bodyW - tw * 0.22f
-        fun wheel(x: Float, y: Float, v: Double?) {
-            val c = when {
-                v == null -> D.line
-                v < 2.2 || v > 3.0 -> D.warn
-                else -> D.accent
-            }
-            drawRoundRect(c, Offset(x, y), Size(tw, th), CornerRadius(tw / 2f, tw / 2f))
-        }
-        wheel(xL, h * 0.09f, vals[0])
-        wheel(xR, h * 0.09f, vals[1])
-        wheel(xL, h * 0.66f, vals[2])
-        wheel(xR, h * 0.66f, vals[3])
     }
 }
 
