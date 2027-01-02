@@ -302,7 +302,7 @@ fun EnergyScreen(st: Ui, vm: MainViewModel) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "附近的桩只在本机做跳转，不申请任何地图 key；活动弹窗打开时才联网抓一次，抓不到就给官方入口。",
+                "附近的桩只在本机做跳转，不申请任何地图 key；活动弹窗把几个充电活动合起来列，打开时才联网抓一次，抓不到就给官方入口。",
                 style = T.micro.copy(fontSize = 10.sp, lineHeight = 15.sp),
                 color = D.ink3
             )

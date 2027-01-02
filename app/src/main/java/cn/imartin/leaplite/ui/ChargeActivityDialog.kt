@@ -99,7 +99,7 @@ internal fun ChargeActivityDialog(onClose: () -> Unit) {
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        "点开才抓一次，不后台轮询",
+                        "多个活动合并列出，点开才抓一次",
                         style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                         color = D.ink3
                     )
@@ -138,11 +138,14 @@ internal fun ChargeActivityDialog(onClose: () -> Unit) {
             }
 
             Spacer(Modifier.height(14.dp))
-            DetailSectionTitle("抓到的活动", when {
-                busy -> "抓取中"
-                snap == null -> "还没抓过"
-                else -> "${snap?.items?.size ?: 0} 条"
-            })
+            DetailSectionTitle(
+                "抓到的活动",
+                when {
+                    busy -> "抓取中"
+                    snap == null -> "还没抓过"
+                    else -> "${snap?.items?.size ?: 0} 条"
+                }
+            )
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -154,7 +157,7 @@ internal fun ChargeActivityDialog(onClose: () -> Unit) {
                 when {
                     busy && items.isEmpty() -> DetailEmptyText("正在抓最新活动…")
                     items.isEmpty() -> DetailEmptyText(
-                        note ?: "还没有抓到活动，点下面的「重新抓取」再试一次。"
+                        note ?: "还没有抓到条目，点下面的「重新抓取」再试一次。"
                     )
                     else -> items.forEachIndexed { i, item ->
                         if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
