@@ -45,6 +45,9 @@ import java.util.Locale
  * 跟着统计页走；点条目开的还是原来那两个详情弹窗。
  */
 
+/** 统计页卡片上每块历史最多先摆几条，剩下的走「查看全部」那一页。 */
+private const val CARD_ROWS = 3
+
 /** 增程版才有油箱：纯电车不会回报油量，这一整块直接不出现。 */
 @Composable
 internal fun FuelCard(s: CarState?) {
@@ -80,7 +83,7 @@ internal fun ChargeHistoryCard(st: Ui, vm: MainViewModel, openHistory: (HistoryT
             "充电历史",
             when {
                 list.isEmpty() -> "插枪后刷新几次"
-                else -> "近 ${list.size} 次 · 本机"
+                else -> "近 ${list.size} 次 · 先列 ${minOf(list.size, CARD_ROWS)} 条"
             },
             icon = R.drawable.ic_v_bolt)
         if (list.isEmpty()) {
@@ -90,13 +93,13 @@ internal fun ChargeHistoryCard(st: Ui, vm: MainViewModel, openHistory: (HistoryT
                 color = D.ink3
             )
         } else {
-            list.forEachIndexed { i, it ->
+            list.take(CARD_ROWS).forEachIndexed { i, it ->
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .pressable { selectedCharge = list[i] }
+                        .pressable { selectedCharge = it }
                         .padding(vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -179,7 +182,7 @@ internal fun ConsumptionHistoryCard(st: Ui, vm: MainViewModel, openHistory: (His
             "耗电历史",
             when {
                 consumption.isEmpty() -> "多攒几天里程和电量"
-                else -> "近 ${consumption.size} 天 · 本机估算"
+                else -> "近 ${consumption.size} 天 · 先列 ${minOf(consumption.size, CARD_ROWS)} 天"
             },
             icon = R.drawable.ic_v_chart)
         run {
@@ -234,13 +237,13 @@ internal fun ConsumptionHistoryCard(st: Ui, vm: MainViewModel, openHistory: (His
                 color = D.ink3
             )
         } else {
-            consumption.forEachIndexed { i, it ->
+            consumption.take(CARD_ROWS).forEachIndexed { i, it ->
                 if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(D.line))
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .pressable { selectedDay = consumption[i] }
+                        .pressable { selectedDay = it }
                         .padding(vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

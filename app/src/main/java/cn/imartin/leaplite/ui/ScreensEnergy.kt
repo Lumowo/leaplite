@@ -391,7 +391,7 @@ fun EnergyScreen(st: Ui, vm: MainViewModel) {
     }
 
     if (showActivity) {
-        ChargeActivityDialog(onClose = { showActivity = false })
+        ChargeActivityDialog(lat = s?.lat, lon = s?.lon, onClose = { showActivity = false })
     }
 }
 

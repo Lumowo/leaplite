@@ -61,6 +61,7 @@ class SettingsIO(
                     o.put("tireUnitKpa", s.tireUnitKpa)
                     o.put("preferDynamicRange", s.preferDynamicRange)
                     o.put("mapPreference", s.mapPreference)
+                    o.put("city", s.city)
                     o.put("autoCheckUpdate", s.autoCheckUpdate)
                 }
                 if ("confirm" in groups) {
@@ -147,6 +148,7 @@ class SettingsIO(
         flag("tireUnitKpa") { s.tireUnitKpa = it }
         flag("preferDynamicRange") { s.preferDynamicRange = it }
         str("mapPreference") { if (it in setOf("auto", "amap", "geo")) s.mapPreference = it }
+        str("city") { s.city = it.trim().take(12) }
         flag("autoCheckUpdate") { s.autoCheckUpdate = it }
         flag("unlockConfirm") { s.unlockConfirm = it }
         flag("trunkConfirm") { s.trunkConfirm = it }

@@ -430,16 +430,57 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (Destination) -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 MiniStep("+", st.packKwh < 120.0) { vm.setPack(st.packKwh + 5) }
             }
+            // 默认单价可以直接点数字输入，±0.05 的加减仍留着做微调
+            var priceEdit by remember { mutableStateOf(false) }
+            var priceDraft by remember { mutableStateOf("") }
             VRow("默认电费单价", R.drawable.ic_v_bolt) {
                 Text(
                     String.format(Locale.CHINA, "%.2f 元/度", st.priceYuan),
                     style = T.capM.copy(fontSize = 12.5.sp),
-                    color = D.ink
+                    color = if (priceEdit) D.accent else D.ink,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .pressable { priceEdit = !priceEdit; priceDraft = "" }
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 MiniStep("−", st.priceYuan > 0.1) { vm.setPrice(st.priceYuan - 0.05) }
                 Spacer(Modifier.width(6.dp))
                 MiniStep("+", st.priceYuan < 3.0) { vm.setPrice(st.priceYuan + 0.05) }
+            }
+            if (priceEdit) {
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    InputField(
+                        "默认电费单价（元/度）",
+                        priceDraft,
+                        KeyboardType.Decimal,
+                        placeholder = String.format(Locale.CHINA, "当前 %.2f，直接输入新价", st.priceYuan)
+                    ) { priceDraft = decimalFilter(it) }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Btn("保存", Modifier.weight(1f), primary = true) {
+                            val v = priceDraft.toDoubleOrNull()
+                            if (v == null || v <= 0.0) {
+                                tip(ctx, "单价要填个大于 0 的数")
+                            } else {
+                                val target = Math.round(v.coerceIn(0.1, 3.0) * 100.0) / 100.0
+                                priceEdit = false
+                                if (Math.abs(target - st.priceYuan) < 0.005) {
+                                    tip(ctx, "和现在的价一样，没改动")
+                                } else {
+                                    vm.setPrice(target)
+                                }
+                            }
+                        }
+                        Btn("取消", Modifier.weight(1f)) { priceEdit = false }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "默认价只管没单独设过价的充电，不会动已经单独设过价的记录。",
+                        style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                        color = D.ink3
+                    )
+                }
             }
         }
 

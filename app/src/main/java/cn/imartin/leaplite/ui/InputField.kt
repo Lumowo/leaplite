@@ -25,6 +25,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/**
+ * 单价输入过滤：只留数字和一个小数点，整数位最多 3 位、小数位最多 2 位。
+ * 允许 ".5" 这种中间态，保存时再解析；不按总长度截断，避免输入被吞掉。
+ */
+internal fun decimalFilter(raw: String): String {
+    val clean = raw.filter { it.isDigit() || it == '.' }
+    val dot = clean.indexOf('.')
+    if (dot < 0) return clean.take(3)
+    val intPart = clean.substring(0, dot).take(3)
+    val decPart = clean.substring(dot + 1).filter { it.isDigit() }.take(2)
+    return "$intPart.$decPart"
+}
+
 /** 通用输入框：带标题的卡片式输入，自动化页也在用。 */
 @Composable
 fun InputField(

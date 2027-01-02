@@ -54,7 +54,7 @@ data class Ui(
     val consumptions: List<cn.imartin.leaplite.data.ConsumptionDay> = emptyList(),
     /** 账本口径：电池容量（kWh） */
     val packKwh: Double = 70.0,
-    /** 账本口径：电费单价（元/度） */
+    /** 本机账本：电费单价（元/度） */
     val priceYuan: Double = 0.6,
     /** 离车值守轮询间隔（秒） */
     val pollSec: Int = 60,

@@ -260,6 +260,12 @@ class Store(ctx: Context) {
     /** 打开地图偏好：auto / amap / geo。 */
     var mapPreference by text("mapPreference", "auto")
 
+    /** 手填的所在城市（充电活动按它检索）；留空则由车辆坐标自动识别。 */
+    var city by text("city", "")
+
+    /** 由车辆坐标自动识别出的城市（只读缓存，供展示与手填兜底）。 */
+    var cityAuto by text("cityAuto", "")
+
     /** 启动 App 时静默检查 GitHub 新版本（只提示，不自动下载）。 */
     var autoCheckUpdate by flag("autoCheckUpdate", false)
 
@@ -318,6 +324,8 @@ class Store(ctx: Context) {
             putBoolean("tireUnitKpa", false)
             putBoolean("preferDynamicRange", false)
             putString("mapPreference", "auto")
+            putString("city", "")
+            putString("cityAuto", "")
             putBoolean("autoCheckUpdate", false)
         }
     }

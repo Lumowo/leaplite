@@ -1119,9 +1119,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 给某一次充电单独设电价；null = 改回默认价。 */
     fun setChargePrice(startTs: Long, yuan: Double?) = ledgerIO.setChargePrice(startTs, yuan)
 
-    /** 让统计页跟着重算（改完单次电价后立刻反映）。 */
-    fun reloadLedger() = ledgerIO.reload()
-
     fun exportLedger() = ledgerIO.export()
 
     fun importLedger(text: String) = ledgerIO.importCsv(text)

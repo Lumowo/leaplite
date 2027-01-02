@@ -11,69 +11,82 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
- * 充电活动情报：只在用户点开弹窗时抓一次，不做定时、不做后台、不推送。
+ * 充电活动情报：只按「当前所在城市」找，只在用户点开弹窗时抓一次，不做定时、不做后台、不推送。
  *
- * 这类活动不止一个——国网的「皖美充电」「皖美放电」、铁塔和银联的「一分钱充电」、
- * 居民桩的惠民补贴都会轮流来。做法是按几个活动名分别抓公开搜索结果页，
- * 每个活动名下只留标题里真的出现该活动名字的条目（不会把别家活动算成它），最后合并去重。
- * 不登录、不存账号信息，结果只落本机缓存；抓不到就交官方入口兜底。
+ * 城市从哪来：设置里手填的优先，没填就用车辆上报的经纬度经系统 Geocoder 识别（见 [GeoCity]）。
+ * 拿到城市后按「城市 + 充电 + 活动字样」组词去抓公开结果页（搜狗移动版，静态可解析），
+ * 结果页本身不带时间，所以每条还要再开一次正文页取发布时间。
+ *
+ * 所有条目都要过同一道门槛：**只留能确认是 [FRESH_DAYS] 天内发布的**，认不出发布时间的一律不显示。
+ * 宁可一条不列，也不把过期活动当成现在的活动摆出来。
+ *
+ * 公众号和抖音的搜索结果没有可用的公开接口（公众号搜索页直接回空、抖音要客户端签名），
+ * 所以那两头只做成弹窗里的兜底入口，不假装抓得到。
  */
 object ChargeActivityFeed {
 
     data class Item(
         val title: String,
         val source: String,
-        val url: String
+        val url: String,
+        /** 能确认的发布时间；0 表示认不出（这种一律不显示）。 */
+        val at: Long = 0L
     )
 
     data class Snapshot(
-        val items: List<Item>,
-        val fetchedAt: Long,
-        val note: String = ""
+        /** 这次是按哪个城市抓的；空串表示没定到城市，按全国搜的。 */
+        val city: String = "",
+        val items: List<Item> = emptyList(),
+        val fetchedAt: Long = 0L,
+        val note: String = "",
+        /** 这次一共拿到多少条候选（含被时间门槛剔掉的），用来说明为什么是 0 条。 */
+        val scanned: Int = 0
     )
 
-    /** 一项活动：检索词 + 标题里必须出现的活动名（任一即可）+ 是否还要求带活动字样。 */
+    /** 只显示这么多天内发布的；认不出发布时间的一律不显示。 */
+    const val FRESH_DAYS = 30
+
+    private const val DAY = 86_400_000L
+    private const val PREF_KEY = "chargeActivity"
+    private const val SOGOU = "https://m.sogou.com/web/searchList.jsp?keyword="
+
+    /** 移动版 UA：搜狗按 UA 出静态结果页，换成桌面 UA 会拿不到可解析的结构。 */
+    private const val UA_MOBILE =
+        "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/120 Mobile Safari/537.36"
+
+    /** 头条和正文页用桌面 UA 出 SSR 页。 */
+    private const val UA_DESKTOP =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/120.0.0.0 Safari/537.36"
+
+    /** 一项检索：检索词 + 标题里必须出现的词（任一即可）+ 是否还要求带活动字样。 */
     private class Topic(
         val query: String,
         val tokens: List<String>,
         val needsPromo: Boolean = false
     )
 
-    private val TOPICS = listOf(
-        // 国网安徽电力「电车充绿电 皖美伴出行」，服务号里就叫皖美充电
-        Topic("皖美充电", listOf("皖美充电", "皖美伴出行")),
-        // 反向放电（V2G）：把电卖回电网，和充电活动是一套体系
-        Topic("皖美放电", listOf("皖美放电", "反向放电")),
-        // 铁塔、银联等的惠民活动
-        Topic("安徽 一分钱充电", listOf("一分钱充电", "1分钱充电", "1分钱充")),
-        // 泛搜一档：必须同时带“充电”和活动字样，免得混进别的促销
-        Topic("安徽 充电桩 优惠 活动", listOf("充电"), needsPromo = true)
-    )
-
-    private const val SEARCH = "https://m.sogou.com/web/searchList.jsp?keyword="
-    private const val PREF_KEY = "chargeActivity"
-
-    /** 移动版 UA：站点按 UA 出静态结果页，换成桌面 UA 会拿不到可解析的结构。 */
-    private const val UA =
-        "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/120 Mobile Safari/537.36"
-
-    /** 常驻的官方入口：抓取失败时也有地方可去。 */
-    val official = listOf(
-        Item(
-            "皖美充电，畅行安徽 · 安徽充换电上线通告",
-            "安徽省发展改革委",
-            "https://fzggw.ah.gov.cn/ywdt/gzdt/149720281.html"
-        ),
-        Item(
-            "安徽充换电（皖事通）· 找桩与比价",
-            "安徽省汽车办",
-            "https://www.ahzwfw.gov.cn/wst-renew/convenientInfoV2/#/home?id=ea19e41d7f324fc1a0d07726042d62bb"
+    /**
+     * 按城市组词，不写死任何省份的活动名——人在哪个城市就找哪个城市的。
+     * 城市没定下来时才退回全国泛搜，并在弹窗里说明会不准。
+     */
+    private fun topicsFor(city: String): List<Topic> {
+        val c = city.trim()
+        if (c.isEmpty()) {
+            return listOf(Topic("充电 优惠 活动", listOf("充电"), needsPromo = true))
+        }
+        return listOf(
+            Topic("$c 充电 优惠 活动", listOf("充电"), needsPromo = true),
+            Topic("$c 充电桩 补贴 政策", listOf("充电"), needsPromo = true),
+            Topic("$c 充电站 免费 福利", listOf("充电"), needsPromo = true)
         )
-    )
+    }
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -82,40 +95,47 @@ object ChargeActivityFeed {
             .build()
     }
 
-    /** 抓一次：几个活动名并发抓，不抛异常，失败原因放进 [Snapshot.note]。 */
-    suspend fun fetch(): Snapshot {
+    /** 抓一次（按城市组词）：几个词并发抓，不抛异常，失败原因放进 [Snapshot.note]。 */
+    suspend fun fetch(city: String): Snapshot {
         val now = System.currentTimeMillis()
-        val perTopic = coroutineScope {
-            TOPICS.map { t ->
-                async(Dispatchers.IO) { runCatching { grab(t) }.getOrDefault(emptyList()) }
+        val c = city.trim()
+        val topics = topicsFor(c)
+
+        // 结果页并发抓
+        val listed = coroutineScope {
+            topics.map { t ->
+                async(Dispatchers.IO) { runCatching { sogou(t) }.getOrDefault(emptyList()) }
+            }.awaitAll().flatten()
+        }
+
+        val cand = ArrayList<Item>()
+        listed.forEach { addTo(cand, it) }
+        val scanned = cand.size
+        val pool = ArrayList<Item>()
+
+        // 结果页只有标题和链接，没有时间：逐条开正文页取发布时间，取不到就不要
+        // 抓正文比抓结果页贵，先挑更像活动的条目（标题里活动字样多的）再抓
+        val order = cand.sortedByDescending { item -> PROMO.findAll(item.title).count() }
+        val probed = coroutineScope {
+            order.take(10).map { item ->
+                async(Dispatchers.IO) { runCatching { withDate(item) }.getOrNull() }
             }.awaitAll()
         }
-        val merged = ArrayList<Item>()
-        perTopic.forEach { list ->
-            for (item in list) {
-                if (merged.any { it.url == item.url || it.title == item.title }) continue
-                merged.add(item)
-            }
-        }
-        val items = merged.take(16)
-        return Snapshot(
-            items = items,
-            fetchedAt = now,
-            note = if (items.isEmpty()) "这次没抓到活动，可能都已结束或页面改版；可以去下面的官方入口看" else ""
-        )
-    }
+        probed.forEach { it?.let { x -> addTo(pool, x) } }
 
-    /** 单个活动名抓一页，只留标题对得上的条目。 */
-    private fun grab(t: Topic): List<Item> {
-        val req = Request.Builder()
-            .url(SEARCH + URLEncoder.encode(t.query, "UTF-8"))
-            .header("User-Agent", UA)
-            .header("Accept-Language", "zh-CN,zh;q=0.9")
-            .build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
-            return parse(resp.body?.string().orEmpty(), t)
+        val fresh = pool
+            .filter { it.at > 0 && it.at <= now + DAY && now - it.at <= FRESH_DAYS * DAY }
+            .sortedByDescending { it.at }
+            .take(12)
+
+        val note = when {
+            fresh.isNotEmpty() -> ""
+            c.isEmpty() -> "没定到城市，只按全国搜了一次；填个城市或让车辆上报位置会准得多"
+            scanned == 0 -> "「$c」这次一条都没搜到，可能被站点限流，过会儿再点一次"
+            else -> "「$c」扫了 $scanned 条，没有能确认是近 $FRESH_DAYS 天内发布的；" +
+                "过期和认不出时间的都没列出来"
         }
+        return Snapshot(c, fresh, now, note, scanned)
     }
 
     fun cached(ctx: Context): Snapshot? {
@@ -130,11 +150,18 @@ object ChargeActivityFeed {
                     Item(
                         title = it.optString("title"),
                         source = it.optString("source"),
-                        url = it.optString("url")
+                        url = it.optString("url"),
+                        at = it.optLong("at")
                     )
                 )
             }
-            Snapshot(items, o.optLong("at"), o.optString("note"))
+            Snapshot(
+                city = o.optString("city"),
+                items = items,
+                fetchedAt = o.optLong("at"),
+                note = o.optString("note"),
+                scanned = o.optInt("scanned")
+            )
         }.getOrNull()
     }
 
@@ -146,15 +173,39 @@ object ChargeActivityFeed {
                     .put("title", it.title)
                     .put("source", it.source)
                     .put("url", it.url)
+                    .put("at", it.at)
             )
         }
         prefs(ctx).edit()
-            .putString(PREF_KEY, JSONObject().put("items", arr).put("at", s.fetchedAt).put("note", s.note).toString())
+            .putString(
+                PREF_KEY,
+                JSONObject()
+                    .put("city", s.city)
+                    .put("items", arr)
+                    .put("at", s.fetchedAt)
+                    .put("note", s.note)
+                    .put("scanned", s.scanned)
+                    .toString()
+            )
             .apply()
     }
 
     private fun prefs(ctx: Context) =
         ctx.applicationContext.getSharedPreferences("leaplite", Context.MODE_PRIVATE)
+
+    // ---- 搜狗移动结果页：只有标题和链接，时间要再开正文页取 ----
+
+    private fun sogou(t: Topic): List<Item> {
+        val req = Request.Builder()
+            .url(SOGOU + URLEncoder.encode(t.query, "UTF-8"))
+            .header("User-Agent", UA_MOBILE)
+            .header("Accept-Language", "zh-CN,zh;q=0.9")
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return emptyList()
+            return parseSogou(resp.body?.string().orEmpty(), t)
+        }
+    }
 
     /** 结果条目的形状：<a href="…pcurl=…"><h3>标题</h3> */
     private val ITEM = Regex(
@@ -162,23 +213,15 @@ object ChargeActivityFeed {
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     )
     private val TAG = Regex("<[^>]+>")
-    /** 泛搜那一档还要带活动字样，否则全是行业新闻和别家促销。 */
-    private val PROMO = Regex("活动|优惠|补贴|奖励|福利|免费|折扣")
-    /** 搜索结果里常见的不相干条目。 */
-    private val NOISE = Regex("充电宝|数据线|充电器|耳机|手机|招聘")
 
-    private fun parse(html: String, t: Topic): List<Item> {
+    private fun parseSogou(html: String, t: Topic): List<Item> {
         val out = ArrayList<Item>()
         for (m in ITEM.findAll(html)) {
             val title = clean(TAG.replace(m.groupValues[2], ""))
-            if (title.length < 4) continue
-            if (t.tokens.none { title.contains(it) }) continue
-            if (t.needsPromo && !PROMO.containsMatchIn(title)) continue
-            if (NOISE.containsMatchIn(title)) continue
+            if (!keep(title, t)) continue
             val url = realUrl(m.groupValues[1])
             if (url.isEmpty()) continue
-            if (out.any { it.url == url || it.title == title }) continue
-            out.add(Item(title.take(60), hostOf(url), url))
+            addTo(out, Item(title.take(60), hostOf(url), url))
             if (out.size >= 8) break
         }
         return out
@@ -194,6 +237,87 @@ object ChargeActivityFeed {
             ?: return ""
         val url = runCatching { URLDecoder.decode(hit, "UTF-8") }.getOrDefault("")
         return if (url.startsWith("http")) url else ""
+    }
+
+    /** 打开正文页取发布时间；取不到返回 null（这条就不要了）。 */
+    private fun withDate(item: Item): Item? {
+        val req = Request.Builder()
+            .url(item.url)
+            .header("User-Agent", UA_DESKTOP)
+            .header("Accept-Language", "zh-CN,zh;q=0.9")
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val at = dateOf(resp.body?.string().orEmpty()) ?: return null
+            return item.copy(at = at)
+        }
+    }
+
+    /**
+     * 正文页的发布时间，按可靠性依次认：结构化字段（JSON-LD / og / 站点自带的 publish_time）优先，
+     * 再看正文里的中文日期。页尾的版权年和 JS 里的当天时间都不认，免得把老文章当成今天的。
+     */
+    private val STAMP = listOf(
+        Regex("\"(?:datePublished|date_published)\"\\s*:\\s*\"([^\"]{6,40})\""),
+        Regex("(?:property|name)=\"article:published_time\"[^>]*content=\"([^\"]{6,40})\""),
+        Regex("content=\"([^\"]{6,40})\"[^>]*(?:property|name)=\"article:published_time\""),
+        Regex(
+            "\"(?:publish_time|publishTime|createTime|pubdate|pubDate|publishDate)\"" +
+                "\\s*:\\s*\"?(\\d{9,13})\"?"
+        ),
+        Regex(
+            "\"(?:publish_time|publishTime|createTime|pubdate|pubDate|publishDate)\"" +
+                "\\s*:\\s*\"(20\\d{2}[-/]\\d{1,2}[-/]\\d{1,2}[^\"\\s]{0,16})\""
+        ),
+        Regex("(20\\d{2}年\\d{1,2}月\\d{1,2}日)")
+    )
+
+    private fun dateOf(html: String): Long? {
+        if (html.isEmpty()) return null
+        val scan = html.take(200_000)
+        val now = System.currentTimeMillis()
+        for (re in STAMP) {
+            val raw = re.find(scan)?.groupValues?.get(1) ?: continue
+            val at = stampOf(raw) ?: continue
+            // 兜一层范围校验：太早的不认，未来的不认
+            if (at < now - 3L * 365 * DAY || at > now + DAY) continue
+            return at
+        }
+        return null
+    }
+
+    private fun stampOf(raw: String): Long? {
+        val s = raw.trim()
+        if (s.length in 10..13 && s.all { it.isDigit() }) {
+            val v = s.toLongOrNull() ?: return null
+            return if (v > 9_999_999_999L) v else v * 1000
+        }
+        val m = Regex("(20\\d{2})[-/年](\\d{1,2})[-/月](\\d{1,2})").find(s) ?: return null
+        val y = m.groupValues[1].toIntOrNull() ?: return null
+        val mo = m.groupValues[2].toIntOrNull() ?: return null
+        val d = m.groupValues[3].toIntOrNull() ?: return null
+        return runCatching {
+            LocalDate.of(y, mo, d).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        }.getOrNull()
+    }
+
+    // ---- 共用 ----
+
+    /** 泛搜那一档还要带活动字样，否则全是行业新闻和别家促销。 */
+    private val PROMO = Regex("活动|优惠|补贴|奖励|福利|免费|折扣")
+    private val NOISE = Regex("充电宝|数据线|充电器|耳机|手机|招聘")
+
+    private fun keep(title: String, t: Topic): Boolean {
+        if (title.length < 4) return false
+        if (t.tokens.none { title.contains(it) }) return false
+        if (t.needsPromo && !PROMO.containsMatchIn(title)) return false
+        if (NOISE.containsMatchIn(title)) return false
+        return true
+    }
+
+    private fun addTo(list: MutableList<Item>, item: Item) {
+        if (list.any { it.url == item.url || it.title == item.title }) return
+        list.add(item)
     }
 
     private fun hostOf(url: String): String = runCatching {

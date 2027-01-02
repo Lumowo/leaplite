@@ -320,9 +320,9 @@ internal fun ChargeDetailDialog(
     // 这次充电的电价：手动设过就用手动值，否则跟随默认价。只改这一次，不动全局。
     var manual by remember(session.startTs) { mutableStateOf(if (session.priceManual) session.price else null) }
     var editing by remember(session.startTs) { mutableStateOf(false) }
-    var draft by remember(session.startTs, editing) {
-        mutableStateOf(String.format(Locale.CHINA, "%.2f", manual ?: defaultPrice))
-    }
+    // 输入框起手留空，当前价放在 placeholder 里：这样用户直接输入的就是新价，
+    // 不会出现「0.60」后面接着打「0.35」被截成 0.60、看着成功其实没改的情况。
+    var draft by remember(session.startTs, editing) { mutableStateOf("") }
     val price = manual ?: defaultPrice
     val fee = session.kwh * price
 
@@ -435,8 +435,13 @@ internal fun ChargeDetailDialog(
                         .border(1.dp, D.line, RoundedCornerShape(14.dp))
                         .padding(12.dp)
                 ) {
-                    InputField("这次的电费单价（元/度）", draft, KeyboardType.Decimal) { s ->
-                        draft = s.filter { it.isDigit() || it == '.' }.take(4)
+                    InputField(
+                        "这次的电费单价（元/度）",
+                        draft,
+                        KeyboardType.Decimal,
+                        placeholder = String.format(Locale.CHINA, "当前 %.2f，直接输入新价", price)
+                    ) { s ->
+                        draft = decimalFilter(s)
                     }
                     Spacer(Modifier.height(9.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -445,11 +450,17 @@ internal fun ChargeDetailDialog(
                             if (v == null || v <= 0.0) {
                                 tip(ctx, "单价要填个大于 0 的数")
                             } else {
-                                val clamped = v.coerceIn(0.1, 5.0)
-                                onSetPrice.invoke(clamped)
-                                manual = clamped
-                                editing = false
-                                tip(ctx, "这次按 ${String.format(Locale.CHINA, "%.2f", clamped)} 元/度算")
+                                // 落库按两位小数取整，提示里的数和实际存的数必须是同一个
+                                val target = Math.round(v.coerceIn(0.1, 5.0) * 100.0) / 100.0
+                                if (Math.abs(target - price) < 0.005) {
+                                    editing = false
+                                    tip(ctx, "和现在的价一样，没改动")
+                                } else {
+                                    onSetPrice.invoke(target)
+                                    manual = target
+                                    editing = false
+                                    tip(ctx, "这次按 ${String.format(Locale.CHINA, "%.2f", target)} 元/度算")
+                                }
                             }
                         }
                         Btn("用默认价", Modifier.weight(1f)) {
@@ -506,6 +517,7 @@ internal fun ChargeDetailDialog(
         }
     }
 }
+
 @Composable
 internal fun DetailMetric(label: String, value: String, modifier: Modifier = Modifier) {
     Column(

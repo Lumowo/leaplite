@@ -131,6 +131,18 @@ internal class LedgerIO(
             return
         }
         reload()
+        // 写完再读一遍确认真的套到这了：套不上就如实说没落上，别让提示谎报成功。
+        val hit = Ledger.sessions(ctx, repo.vin(), 2000, 0.0)
+            .firstOrNull { Math.abs(it.startTs - startTs) <= PRICE_MATCH_MS }
+        val landed = when {
+            hit == null -> false
+            v == null -> !hit.priceManual
+            else -> hit.priceManual && Math.abs(hit.price - v) < 0.005
+        }
+        if (!landed) {
+            fail(if (v == null) "这次充电没改回默认价，账本里没读到这段" else "单价没落到这次充电上，账本里没读到")
+            return
+        }
         if (v == null) {
             say("这次充电已改回默认电价")
             op("setting", "单次电价 → 默认", 1, null)
@@ -138,6 +150,11 @@ internal class LedgerIO(
             say("这次充电按 ${fmt(v)} 元/度算")
             op("setting", "单次电价 → ${fmt(v)} 元/度", 1, null)
         }
+    }
+
+    companion object {
+        /** 与 Ledger 里单次电价的最短匹配窗口保持一致（10 分钟）。 */
+        private const val PRICE_MATCH_MS = 10L * 60_000L
     }
 
     private fun fmt(v: Double) = String.format(java.util.Locale.CHINA, "%.2f", v)
