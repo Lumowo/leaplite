@@ -360,7 +360,7 @@ fun RecordsScreen(st: Ui, vm: MainViewModel, openHistory: (HistoryTab) -> Unit) 
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "里程按日差累加，充电与电费按电量涨幅估算（容量与单价在应用设置修改）。",
+                    "里程按日差累加；充电量与电费按每次充电汇总，单次设过价的用它的单价。",
                     style = T.micro.copy(fontSize = 10.5.sp, lineHeight = 15.sp),
                     color = D.ink3
                 )

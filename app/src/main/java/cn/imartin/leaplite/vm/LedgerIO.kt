@@ -110,13 +110,35 @@ internal class LedgerIO(
         op("setting", "电池容量 → ${v.toInt()} kWh", 1, null)
     }
 
-    /** 改电价：只影响本机估算的电费。 */
+    /** 改默认电价：只影响没单独设过价的那几次充电。 */
     fun setPrice(yuan: Double) {
         val v = (Math.round(yuan * 100.0) / 100.0).coerceIn(0.1, 3.0)
         repo.store.priceYuan = v
         state.update { it.copy(priceYuan = v) }
         reload()
-        say("电费按 ${String.format(java.util.Locale.CHINA, "%.2f", v)} 元/度算")
-        op("setting", "电价 → ${String.format(java.util.Locale.CHINA, "%.2f", v)} 元/度", 1, null)
+        say("默认电费按 ${fmt(v)} 元/度算，单次设过的不受影响")
+        op("setting", "默认电价 → ${fmt(v)} 元/度", 1, null)
     }
+
+    /**
+     * 给某一次充电单独设电价；传 null 表示改回默认价。
+     * 只落本机账本，不碰车端，也不改默认电价。
+     */
+    fun setChargePrice(startTs: Long, yuan: Double?) {
+        val v = yuan?.let { (Math.round(it * 100.0) / 100.0).coerceIn(0.1, 5.0) }
+        if (!Ledger.setSessionPrice(ctx, repo.vin(), startTs, v)) {
+            fail("这次充电的单价没写进去")
+            return
+        }
+        reload()
+        if (v == null) {
+            say("这次充电已改回默认电价")
+            op("setting", "单次电价 → 默认", 1, null)
+        } else {
+            say("这次充电按 ${fmt(v)} 元/度算")
+            op("setting", "单次电价 → ${fmt(v)} 元/度", 1, null)
+        }
+    }
+
+    private fun fmt(v: Double) = String.format(java.util.Locale.CHINA, "%.2f", v)
 }

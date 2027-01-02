@@ -25,9 +25,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.imartin.leaplite.R
+import cn.imartin.leaplite.data.Store
+import cn.imartin.leaplite.openNearbyChargers
 import cn.imartin.leaplite.vm.MainViewModel
 import cn.imartin.leaplite.vm.Ui
 import kotlinx.coroutines.delay
@@ -36,6 +39,8 @@ import java.util.Locale
 @Composable
 fun EnergyScreen(st: Ui, vm: MainViewModel) {
     val s = st.state
+    val ctx = LocalContext.current
+    var showActivity by remember { mutableStateOf(false) }
     var chosenLimit by remember(st.activeVin, st.plan?.percent) { mutableStateOf<Int?>(null) }
     val target = chosenLimit ?: st.plan?.percent?.takeIf { it in 50..100 } ?: 80
     val begins = listOf("22:00", "23:00", "00:00")
@@ -268,6 +273,42 @@ fun EnergyScreen(st: Ui, vm: MainViewModel) {
         }
         Gap(8)
 
+        Section("补能")
+        // 找桩交给地图 App，活动只在点开时抓一次：本机不存 map key、不跑后台抓取
+        VCard(pad = 12) {
+            CardHead(
+                "找桩与活动",
+                if (s?.charging == true) "正在充电" else null,
+                icon = R.drawable.ic_v_bolt,
+                note = "附近充电桩用车辆位置在地图里搜；充电活动点开才抓一次"
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Btn("附近充电桩", Modifier.weight(1f), primary = false) {
+                    val vin = st.activeVin ?: vm.repo.vin()
+                    val live = if (s?.lat != null && s?.lon != null) s.lat to s.lon else null
+                    val spot = if (live == null) {
+                        Store(ctx).parkSpot(vin)?.let { it.first to it.second }
+                    } else {
+                        null
+                    }
+                    val pos = live ?: spot
+                    if (pos == null) {
+                        vm.note("车辆还没上报位置：先刷新一次车况，或在定位页标记停车位置")
+                    } else if (!openNearbyChargers(ctx, pos.first, pos.second, st.mapPreference)) {
+                        vm.note("没找到能打开的地图，装个高德或系统地图再试")
+                    }
+                }
+                Btn("充电活动", Modifier.weight(1f), primary = false) { showActivity = true }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "附近的桩只在本机做跳转，不申请任何地图 key；活动弹窗打开时才联网抓一次，抓不到就给官方入口。",
+                style = T.micro.copy(fontSize = 10.sp, lineHeight = 15.sp),
+                color = D.ink3
+            )
+        }
+        Gap(8)
+
         Section("养护")
         // 充电养护：开始/停止已放到顶部主卡，这里只保留车辆养护开关
         VCard(pad = 12) {
@@ -349,6 +390,9 @@ fun EnergyScreen(st: Ui, vm: MainViewModel) {
         )
     }
 
+    if (showActivity) {
+        ChargeActivityDialog(onClose = { showActivity = false })
+    }
 }
 
 /** 时间戳 → 12/16，充电历史用 */

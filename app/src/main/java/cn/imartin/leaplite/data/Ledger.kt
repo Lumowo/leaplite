@@ -18,10 +18,12 @@ data class PeriodStat(
     val km: Double,
     val days: Int,
     val kwh: Double,
-    /** 算这笔账时用的电费单价（元/度） */
-    val price: Double = 0.6
+    /** 算这笔账时用的默认电费单价（元/度） */
+    val price: Double = 0.6,
+    /** 按充电段逐段汇总出来的电费；为 null 时退回 kwh × price 的估算 */
+    val feeActual: Double? = null
 ) {
-    val fee: Double get() = kwh * price
+    val fee: Double get() = feeActual ?: (kwh * price)
 }
 
 /** 一次充电：从多少充到多少、过了多久、估算多少度。 */
@@ -35,7 +37,9 @@ data class ChargeSession(
     /** 采样到的充电功率均值，没有就是 null */
     val avgKw: Double?,
     /** 算这笔账时用的电费单价（元/度） */
-    val price: Double = 0.6
+    val price: Double = 0.6,
+    /** 这个单价是给这一次单独设过的，不是默认价 */
+    val priceManual: Boolean = false
 ) {
     val minutes: Long get() = ((endTs - startTs) / 60000L).coerceAtLeast(0L)
     val fee: Double get() = kwh * price
@@ -94,12 +98,12 @@ data class OpLog(
 )
 
 /**
- * 库版本 4 的由来，别再往回调（当前为 5，新增 trip 单次行程轨迹表）：
+ * 库版本 4 的由来，别再往回调（当前为 6，新增 charge_price 单次电价表）：
  * 1.48 曾把版本提到 3（装过那一版的人库已经是 3），后来那版功能回退、代码回到 2，
  * 但手机上的库不会跟着降级。于是 1.50 再写 3 时 old==3==new，onUpgrade 根本不跑，
  * op 表永远建不出来，插入被 runCatching 吞掉 —— 记录页一直是空的。
  */
-class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 5) {
+class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 6) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE day(vin TEXT NOT NULL, d TEXT NOT NULL, " +
@@ -111,6 +115,7 @@ class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 5) {
         )
         db.execSQL(OP_TABLE)
         db.execSQL(TripTracker.TRIP_TABLE_SQL)
+        db.execSQL(PRICE_TABLE)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
@@ -129,12 +134,20 @@ class LedgerDB(ctx: Context) : SQLiteOpenHelper(ctx, "ledger.db", null, 5) {
         if (old < 5) {
             db.execSQL(TripTracker.TRIP_TABLE_SQL)
         }
+        if (old < 6) {
+            db.execSQL(PRICE_TABLE)
+        }
     }
 
     private companion object {
         const val OP_TABLE =
             "CREATE TABLE IF NOT EXISTS op(id INTEGER PRIMARY KEY AUTOINCREMENT, vin TEXT NOT NULL, " +
                 "ts INTEGER NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL, ok INTEGER NOT NULL, detail TEXT)"
+
+        /** 单次充电电价：按充电段起点记，读的时候就近匹配（补采样会让起点挪几分钟）。 */
+        const val PRICE_TABLE =
+            "CREATE TABLE IF NOT EXISTS charge_price(vin TEXT NOT NULL, start_ts INTEGER NOT NULL, " +
+                "price REAL NOT NULL, PRIMARY KEY(vin, start_ts))"
     }
 }
 
@@ -165,6 +178,9 @@ object Ledger {
     /** 电池容量兜底值：设置里没填时按 C10 的 70 kWh 算 */
     private const val DEFAULT_PACK_KWH = 70.0
     private const val DEFAULT_PRICE = 0.6
+
+    /** 单次电价与充电段起点允许的最大偏差：补采样会让起点前后挪几分钟。 */
+    private const val PRICE_MATCH_MS = 10L * 60_000L
 
     private fun packOf(ctx: Context): Double =
         Store(ctx).packKwh.let { if (it in 10.0..200.0) it else DEFAULT_PACK_KWH }
@@ -245,7 +261,28 @@ object Ledger {
             val d = db(ctx)
             d.execSQL("DELETE FROM day WHERE vin=?", arrayOf(vin))
             d.execSQL("DELETE FROM snap WHERE vin=?", arrayOf(vin))
+            d.execSQL("DELETE FROM charge_price WHERE vin=?", arrayOf(vin))
         }
+    }
+
+    /**
+     * 给某一次充电单独设电价；price 传 null 表示改回默认价。
+     * 按充电段起点记，读的时候 ±10 分钟就近匹配，补采样把起点挪几分钟也对得上。
+     */
+    fun setSessionPrice(ctx: Context, vin: String?, startTs: Long, price: Double?): Boolean {
+        if (vin.isNullOrEmpty()) return false
+        return runCatching {
+            val d = db(ctx)
+            if (price == null) {
+                d.delete("charge_price", "vin=? AND start_ts=?", arrayOf(vin, startTs.toString()))
+            } else {
+                d.execSQL(
+                    "INSERT OR REPLACE INTO charge_price(vin,start_ts,price) VALUES(?,?,?)",
+                    arrayOf<Any?>(vin, startTs, price.coerceIn(0.05, 5.0))
+                )
+            }
+            true
+        }.getOrDefault(false)
     }
 
     /** 账本里出现过的月份（yyyy-MM 倒序，供月度下钻）。 */
@@ -367,7 +404,11 @@ object Ledger {
             prev = s
         }
         flush(prev)
-        return out.sortedByDescending { it.startTs }.take(limit)
+        // 单次电价按充电段起点就近套用；没单独设过的仍走默认价
+        val overrides = priceOverrides(ctx, vin)
+        return out.sortedByDescending { it.startTs }
+            .map { applyManualPrice(it, overrides) }
+            .take(limit)
     }
 
     /**
@@ -488,6 +529,50 @@ object Ledger {
         return session.kwh * (overlapEnd - overlapStart).toDouble() / sessionDuration.toDouble()
     }
 
+    /** 本车所有单次电价：充电段起点 → 元/度。 */
+    private fun priceOverrides(ctx: Context, vin: String?): List<Pair<Long, Double>> {
+        if (vin.isNullOrEmpty()) return emptyList()
+        val out = ArrayList<Pair<Long, Double>>()
+        runCatching {
+            db(ctx).rawQuery("SELECT start_ts,price FROM charge_price WHERE vin=?", arrayOf(vin)).use { c ->
+                while (c.moveToNext()) out.add(c.getLong(0) to c.getDouble(1))
+            }
+        }
+        return out
+    }
+
+    /** 给充电段套上人工单价：就近匹配，超出容差就不认，避免把价记到别的段上。 */
+    private fun applyManualPrice(s: ChargeSession, overrides: List<Pair<Long, Double>>): ChargeSession {
+        if (overrides.isEmpty()) return s
+        val hit = overrides.minByOrNull { kotlin.math.abs(it.first - s.startTs) } ?: return s
+        if (kotlin.math.abs(hit.first - s.startTs) > PRICE_MATCH_MS) return s
+        return s.copy(price = hit.second, priceManual = true)
+    }
+
+    /** 月份起点（本机时区 1 日 00:00）。 */
+    private fun monthStart(ym: YearMonth, zone: java.time.ZoneId): Long =
+        ym.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+    /** 月份终点（本机时区最后 1 毫秒）。 */
+    private fun monthEnd(ym: YearMonth, zone: java.time.ZoneId): Long =
+        ym.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+
+    /**
+     * 区间内的充电量与电费：度数按充电段与本区间的时间重叠分摊，
+     * 电费累加每段各自的单价——单次设过价的那段就用它自己的价，别的段仍用默认价。
+     */
+    private fun chargeTotals(segs: List<ChargeSession>, fromTs: Long, toTs: Long): Pair<Double, Double> {
+        var kwh = 0.0
+        var fee = 0.0
+        for (s in segs) {
+            val alloc = overlapChargeKwh(s, fromTs, toTs)
+            if (alloc <= 0.0) continue
+            kwh += alloc
+            fee += alloc * s.price
+        }
+        return kwh to fee
+    }
+
     private fun load(ctx: Context, vin: String?): List<DaySnap> {
         if (vin.isNullOrEmpty()) return emptyList()
         val out = ArrayList<DaySnap>()
@@ -513,39 +598,36 @@ object Ledger {
 
     /**
      * 近 n 个月（含本月）的账，最后一项是最新月份。
-     * 传入 ctx 与 vin；没有任何数据时返回空列表，界面自己提示。
+     * 里程按日快照差累加；充电量与电费改为按充电段逐段汇总，
+     * 这样单次电价能落到对应月份，月合计与充电历史口径一致。
      */
     fun months(ctx: Context, vin: String?, n: Int = 6): List<PeriodStat> {
         val all = load(ctx, vin)
         if (all.size < 2) return emptyList()
-        val pack = packOf(ctx)
         val price = priceOf(ctx)
         val parse = { s: String -> runCatching { LocalDate.parse(s) }.getOrNull() }
         val today = LocalDate.now()
-        val buckets = LinkedHashMap<String, Triple<Double, Int, Double>>()
+        val buckets = LinkedHashMap<String, Pair<Double, Int>>()
         for (i in 0 until n) {
             val ym = YearMonth.from(today).minusMonths((n - 1 - i).toLong())
-            buckets[ym.toString()] = Triple(0.0, 0, 0.0)
+            buckets[ym.toString()] = 0.0 to 0
         }
         for (i in 1 until all.size) {
             val prev = all[i - 1]
             val cur = all[i]
-            val pd = parse(prev.day) ?: continue
             val cd = parse(cur.day) ?: continue
-            val gap = java.time.temporal.ChronoUnit.DAYS.between(pd, cd)
             val key = YearMonth.from(cd).toString()
             val b = buckets[key] ?: continue
             val dOdo = cur.odo - prev.odo
             val addKm = if (dOdo > 0.0) dOdo else 0.0
-            // SOC 上升才算是充了电；跨天太久的不算，避免把停车掉的电补回去当成充电
-            val addKwh = if (gap <= 3 && cur.soc >= 0.0 && prev.soc >= 0.0 && cur.soc > prev.soc) {
-                (cur.soc - prev.soc) / 100.0 * pack
-            } else 0.0
-            buckets[key] = Triple(b.first + addKm, b.second + 1, b.third + addKwh)
+            buckets[key] = (b.first + addKm) to (b.second + 1)
         }
+        val segs = sessions(ctx, vin, 2000, 0.0)
+        val zone = java.time.ZoneId.systemDefault()
         return buckets.map { (k, v) ->
             val ym = YearMonth.parse(k)
-            PeriodStat("${ym.monthValue}月", v.first, v.second, v.third, price)
+            val (kwh, fee) = chargeTotals(segs, monthStart(ym, zone), monthEnd(ym, zone))
+            PeriodStat("${ym.monthValue}月", v.first, v.second, kwh, price, fee)
         }
     }
 
@@ -556,29 +638,26 @@ object Ledger {
     fun monthList(ctx: Context, vin: String?, limit: Int = 60): List<Pair<String, PeriodStat>> {
         val all = load(ctx, vin)
         if (all.size < 2) return emptyList()
-        val pack = packOf(ctx)
         val price = priceOf(ctx)
         val parse = { s: String -> runCatching { LocalDate.parse(s) }.getOrNull() }
-        val buckets = LinkedHashMap<String, Triple<Double, Int, Double>>()
+        val buckets = LinkedHashMap<String, Pair<Double, Int>>()
         for (i in 1 until all.size) {
             val prev = all[i - 1]
             val cur = all[i]
-            val pd = parse(prev.day) ?: continue
             val cd = parse(cur.day) ?: continue
-            val gap = java.time.temporal.ChronoUnit.DAYS.between(pd, cd)
             val key = java.time.YearMonth.from(cd).toString()
-            val b = buckets[key] ?: Triple(0.0, 0, 0.0)
+            val b = buckets[key] ?: (0.0 to 0)
             val dOdo = cur.odo - prev.odo
             val addKm = if (dOdo > 0.0) dOdo else 0.0
-            val addKwh = if (gap <= 3 && cur.soc >= 0.0 && prev.soc >= 0.0 && cur.soc > prev.soc) {
-                (cur.soc - prev.soc) / 100.0 * pack
-            } else 0.0
-            buckets[key] = Triple(b.first + addKm, b.second + 1, b.third + addKwh)
+            buckets[key] = (b.first + addKm) to (b.second + 1)
         }
+        val segs = sessions(ctx, vin, 2000, 0.0)
+        val zone = java.time.ZoneId.systemDefault()
         return buckets.entries
             .map { (k, v) ->
                 val ym = java.time.YearMonth.parse(k)
-                k to PeriodStat("${ym.year}年${ym.monthValue}月", v.first, v.second, v.third, price)
+                val (kwh, fee) = chargeTotals(segs, monthStart(ym, zone), monthEnd(ym, zone))
+                k to PeriodStat("${ym.year}年${ym.monthValue}月", v.first, v.second, kwh, price, fee)
             }
             .sortedByDescending { it.first }
             .take(limit)
@@ -588,29 +667,26 @@ object Ledger {
     fun year(ctx: Context, vin: String?): PeriodStat? {
         val all = load(ctx, vin)
         if (all.size < 2) return null
-        val pack = packOf(ctx)
         val price = priceOf(ctx)
         val parse = { s: String -> runCatching { LocalDate.parse(s) }.getOrNull() }
         val year = LocalDate.now().year
         var km = 0.0
         var days = 0
-        var kwh = 0.0
         for (i in 1 until all.size) {
             val prev = all[i - 1]
             val cur = all[i]
             val cd = parse(cur.day) ?: continue
             if (cd.year != year) continue
-            val pd = parse(prev.day) ?: continue
-            val gap = java.time.temporal.ChronoUnit.DAYS.between(pd, cd)
             val dOdo = cur.odo - prev.odo
             if (dOdo > 0) km += dOdo
             days += 1
-            if (gap <= 3 && cur.soc >= 0.0 && prev.soc >= 0.0 && cur.soc > prev.soc) {
-                kwh += (cur.soc - prev.soc) / 100.0 * pack
-            }
         }
         if (days == 0) return null
-        return PeriodStat("$year 年", km, days, kwh, price)
+        val zone = java.time.ZoneId.systemDefault()
+        val from = LocalDate.of(year, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = LocalDate.of(year + 1, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+        val (kwh, fee) = chargeTotals(sessions(ctx, vin, 2000, 0.0), from, to)
+        return PeriodStat("$year 年", km, days, kwh, price, fee)
     }
 
     /** 账本里总共存了多少天，用来判断"攒够了没有" */
@@ -633,8 +709,9 @@ object Ledger {
             .append(java.time.LocalDateTime.now().withNano(0)).append('\n')
         sb.append(
             "# 里程单位 km，电量单位 %，功率单位 kW，度数为 SOC 上升量 × " +
-                String.format(java.util.Locale.CHINA, "%.0f", packOf(ctx)) + " kWh 的估算值，" +
-                "电费按 " + String.format(java.util.Locale.CHINA, "%.2f", priceOf(ctx)) + " 元/度算\n\n"
+                String.format(java.util.Locale.CHINA, "%.0f", packOf(ctx)) + " kWh 的估算值；" +
+                "电费按每次充电各自的单价算，没单独设过的按默认 " +
+                String.format(java.util.Locale.CHINA, "%.2f", priceOf(ctx)) + " 元/度\n\n"
         )
         sb.append("## 每日快照\n")
         sb.append("day,odometer_km,soc_pct\n")
@@ -670,7 +747,7 @@ object Ledger {
             }
         }
         sb.append("\n## 充电历史（还原）\n")
-        sb.append("start,end,start_soc_pct,end_soc_pct,est_kwh,minutes,avg_kw\n")
+        sb.append("start,end,start_soc_pct,end_soc_pct,est_kwh,minutes,avg_kw,price_yuan,fee_yuan\n")
         sessions(ctx, vin, 500).forEach { s ->
             val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             sb.append(
@@ -682,6 +759,9 @@ object Ledger {
                 .append(String.format(java.util.Locale.CHINA, "%.2f", s.kwh)).append(',')
                 .append(s.minutes).append(',')
                 .append(s.avgKw?.let { String.format(java.util.Locale.CHINA, "%.2f", it) } ?: "")
+                .append(',')
+                .append(String.format(java.util.Locale.CHINA, "%.2f", s.price)).append(',')
+                .append(String.format(java.util.Locale.CHINA, "%.2f", s.fee))
                 .append('\n')
         }
         sb.append("\n## 耗电估算（只读参考）\n")

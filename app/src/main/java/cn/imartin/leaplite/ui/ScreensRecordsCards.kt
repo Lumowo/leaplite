@@ -119,6 +119,9 @@ internal fun ChargeHistoryCard(st: Ui, vm: MainViewModel, openHistory: (HistoryT
                                 it.avgKw?.takeIf { k -> k > 0 }?.let { k ->
                                     append(" · ${String.format(Locale.CHINA, "%.1f", k)} kW")
                                 }
+                                if (it.priceManual) {
+                                    append(" · 电价 ${String.format(Locale.CHINA, "%.2f", it.price)}")
+                                }
                             },
                             style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                             color = D.ink3
@@ -139,7 +142,8 @@ internal fun ChargeHistoryCard(st: Ui, vm: MainViewModel, openHistory: (HistoryT
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "按电量涨幅估算（满充约 ${st.packKwh.toInt()} 度 · " + String.format(Locale.CHINA, "%.2f", st.priceYuan) + " 元/度），非官方账单。",
+                "按电量涨幅估算（满充约 ${st.packKwh.toInt()} 度 · 默认 " +
+                    String.format(Locale.CHINA, "%.2f", st.priceYuan) + " 元/度），每次可单独设价，非官方账单。",
                 style = T.micro.copy(fontSize = 10.5.sp, letterSpacing = 0.sp, lineHeight = 15.sp),
                 color = D.ink3
             )
@@ -155,6 +159,8 @@ internal fun ChargeHistoryCard(st: Ui, vm: MainViewModel, openHistory: (HistoryT
         ChargeDetailDialog(
             session = session,
             detail = detail,
+            defaultPrice = st.priceYuan,
+            onSetPrice = { p -> vm.setChargePrice(session.startTs, p) },
             onClose = { selectedCharge = null },
             onCopy = { vm.note("已复制") }
         )

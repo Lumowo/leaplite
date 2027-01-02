@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -310,9 +311,21 @@ internal fun DayDetailDialog(
 internal fun ChargeDetailDialog(
     session: ChargeSession,
     detail: ChargeDetail?,
+    defaultPrice: Double = 0.6,
+    onSetPrice: ((Double?) -> Unit)? = null,
     onClose: () -> Unit,
     onCopy: () -> Unit
 ) {
+    val ctx = LocalContext.current
+    // 这次充电的电价：手动设过就用手动值，否则跟随默认价。只改这一次，不动全局。
+    var manual by remember(session.startTs) { mutableStateOf(if (session.priceManual) session.price else null) }
+    var editing by remember(session.startTs) { mutableStateOf(false) }
+    var draft by remember(session.startTs, editing) {
+        mutableStateOf(String.format(Locale.CHINA, "%.2f", manual ?: defaultPrice))
+    }
+    val price = manual ?: defaultPrice
+    val fee = session.kwh * price
+
     Dialog(onDismissRequest = onClose) {
         val shape = RoundedCornerShape(D.rSheet)
         Column(
@@ -377,7 +390,82 @@ internal fun ChargeDetailDialog(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DetailMetric("估算电量", "${String.format(Locale.CHINA, "%.1f", session.kwh)} 度", Modifier.weight(1f))
-                DetailMetric("估算电费", "${String.format(Locale.CHINA, "%.1f", session.fee)} 元", Modifier.weight(1f))
+                DetailMetric("估算电费", "${String.format(Locale.CHINA, "%.1f", fee)} 元", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            // 电价只改这一次：点开填个数，保存后立刻重算这次的电费
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(D.bg)
+                    .pressable(enabled = onSetPrice != null) { editing = !editing }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "这次的电价",
+                        style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                        color = D.ink3,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (onSetPrice != null) {
+                        Text(
+                            if (editing) "收起" else "改",
+                            style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                            color = D.accent
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    String.format(Locale.CHINA, "%.2f", price) + " 元/度 · " +
+                        if (manual != null) "单独设过" else "默认价",
+                    style = T.capM.copy(fontSize = 14.sp),
+                    color = D.ink
+                )
+            }
+            if (editing && onSetPrice != null) {
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(D.card)
+                        .border(1.dp, D.line, RoundedCornerShape(14.dp))
+                        .padding(12.dp)
+                ) {
+                    InputField("这次的电费单价（元/度）", draft, KeyboardType.Decimal) { s ->
+                        draft = s.filter { it.isDigit() || it == '.' }.take(4)
+                    }
+                    Spacer(Modifier.height(9.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Btn("保存", Modifier.weight(1f), primary = true) {
+                            val v = draft.toDoubleOrNull()
+                            if (v == null || v <= 0.0) {
+                                tip(ctx, "单价要填个大于 0 的数")
+                            } else {
+                                val clamped = v.coerceIn(0.1, 5.0)
+                                onSetPrice.invoke(clamped)
+                                manual = clamped
+                                editing = false
+                                tip(ctx, "这次按 ${String.format(Locale.CHINA, "%.2f", clamped)} 元/度算")
+                            }
+                        }
+                        Btn("用默认价", Modifier.weight(1f)) {
+                            onSetPrice.invoke(null)
+                            manual = null
+                            editing = false
+                            tip(ctx, "这次改回默认电价")
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "只影响这一次的电费，不改设置里的默认价。",
+                        style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                        color = D.ink3
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -406,6 +494,12 @@ internal fun ChargeDetailDialog(
             Spacer(Modifier.height(16.dp))
             Text(
                 "充电段由连续上升的 SOC 采样合并；采样间隔过大或充电中出现明显掉电时，可能被拆成多段。",
+                style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
+                color = D.ink3
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "“这次的电价”只算这一次；没单独设过的充电按设置里的默认单价估算。",
                 style = T.micro.copy(fontSize = 10.sp, letterSpacing = 0.sp),
                 color = D.ink3
             )

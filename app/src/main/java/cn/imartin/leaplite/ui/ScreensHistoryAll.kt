@@ -319,6 +319,8 @@ fun HistoryAllScreen(st: Ui, vm: MainViewModel, initial: HistoryTab) {
         ChargeDetailDialog(
             session = selCharge,
             detail = detail,
+            defaultPrice = st.priceYuan,
+            onSetPrice = { p -> vm.setChargePrice(selCharge.startTs, p) },
             onClose = { selectedCharge = null },
             onCopy = { vm.note("已复制") }
         )

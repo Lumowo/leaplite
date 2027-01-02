@@ -417,7 +417,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (Destination) -> Unit) {
             CardHead(
                 "电池容量与电价",
                 icon = R.drawable.ic_v_battery,
-                note = "仅用于估算充电度数和电费，不改车端设置"
+                note = "默认单价用于没单独设过价的充电；单次可在充电详情里改，不改车端设置"
             )
             VRow("电池容量", R.drawable.ic_v_battery, first = true) {
                 Text(
@@ -430,7 +430,7 @@ fun AppSettingsScreen(st: Ui, vm: MainViewModel, go: (Destination) -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 MiniStep("+", st.packKwh < 120.0) { vm.setPack(st.packKwh + 5) }
             }
-            VRow("电费单价", R.drawable.ic_v_bolt) {
+            VRow("默认电费单价", R.drawable.ic_v_bolt) {
                 Text(
                     String.format(Locale.CHINA, "%.2f 元/度", st.priceYuan),
                     style = T.capM.copy(fontSize = 12.5.sp),
